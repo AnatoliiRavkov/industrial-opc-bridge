@@ -22,6 +22,12 @@
 
 Starting with version 0.1.53, Industrial OPC Bridge source code is available under [Apache-2.0](LICENSE).
 
+## Choose a download
+
+- [Standard Windows x86 edition](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/latest) covers the standard drivers and OPC UA.
+- [IEC 61850 MMS Windows x86 edition](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/tag/v0.1.54-mms) adds MMS. The download includes the corresponding source under GPL-3.0-or-later. New MMS releases are listed on the [releases page](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases).
+- Both downloads run without Python. Open the ZIP and run ModbusOpcServer.exe.
+
 ## Download
 
 Get `industrial-opc-bridge-<version>-x86.zip` from **[Releases](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/latest)**, unpack it to any folder and run `ModbusOpcServer.exe`: there is nothing to install. It runs on 32- and 64-bit Windows 7 SP1, 8.1, 10 and 11 with .NET Framework 4.8 (built into Windows 10 and 11). The Windows service needs administrator rights. Every release lists the SHA-256 checksum; the archive includes THIRD-PARTY-NOTICES.txt with the licenses of third-party components. The IEC 61850 (MMS) driver is not part of the published builds.
