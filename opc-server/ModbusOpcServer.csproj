@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x86</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.53</Version>
+    <ApplicationIcon>../assets/industrial-opc-bridge.ico</ApplicationIcon>
+    <Product>Industrial OPC Bridge</Product>
+    <AssemblyTitle>Industrial OPC Bridge</AssemblyTitle>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Install-BridgeService.ps1" LogicalName="Install-BridgeService.ps1" />
+    <Reference Include="Microsoft.VisualBasic" />
+    <Reference Include="System.ServiceProcess" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Security" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="2.0.2" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="2.0.2" />
+    <PackageReference Include="S7netplus" Version="0.20.0" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

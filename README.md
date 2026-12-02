@@ -20,7 +20,7 @@
 
 ![Industrial OPC Bridge](docs/opc-bridge.png)
 
-This repository hosts **downloads and release notes only**. Industrial OPC Bridge is free to use, including commercially.
+Starting with version 0.1.53, Industrial OPC Bridge source code is available under [Apache-2.0](LICENSE).
 
 ## Download
 
@@ -35,6 +35,28 @@ Get `industrial-opc-bridge-<version>-x86.zip` from **[Releases](https://github.c
 - Tag tables with an address builder, paste from Excel, CSV and TIA Portal PLC tag import
 - A local mode or a network mode with Basic256Sha256 encryption and trusted certificates; writes only to permitted tags
 - A connection test before start, per-device diagnostics and installation as a Windows service with autostart
+
+## First run with Modbus Simulator
+
+1. Start Modbus Simulator separately. Set Modbus TCP to loopback `127.0.0.1`, port `1502`, and enable station `1`. Click Apply if you changed simulator settings.
+2. In the bridge, use **Project → Open** and select [modbus-simulator-demo.xml](examples/modbus-simulator-demo.xml).
+3. Select **Test connection** to read the demonstration holding register at zero-based address `0`.
+4. Start the OPC UA server and connect an OPC UA client to `opc.tcp://127.0.0.1:4841/Modbus`. Browse for `Demo_Modbus.TestRegister`.
+5. Write a UInt16 test value and confirm it in Modbus Simulator. The demo is configured for local access and its test tag is writable.
+
+For Siemens OPC UA, **Test connection** reports the step that failed. Use **Find objects** for drivers that expose a browsable address space.
+
+## Build on Windows
+
+Install the .NET 10 SDK, .NET Framework 4.8, and Python 3.11 or later. From the repository root run:
+
+```powershell
+dotnet restore opc-server/ModbusOpcServer.csproj
+dotnet build opc-server/ModbusOpcServer.csproj -c Release --no-restore
+py -3 release-notices.py --bridge-only
+```
+
+Find the x86 ZIP and SHA-256 manifest in `target/release/bridge-<version>/`. The packager reads the restored NuGet graph and downloads upstream license texts when needed. The Windows workflow builds and checks the release archive from a clean checkout.
 
 ## Feedback
 
@@ -55,7 +77,7 @@ All tools: **[scadora.app/tools](https://scadora.app/tools/)**.
 
 ## На русском
 
-**Industrial OPC Bridge** — бесплатный OPC UA-сервер для Windows 7–11: опрашивает контроллеры и счётчики по Modbus, Siemens S7 и OPC UA, Allen-Bradley EtherNet/IP, Beckhoff ADS, Omron FINS, Mitsubishi MC, BACnet/IP, МЭК 104, M-Bus и DLMS и отдаёт теги любой SCADA или OPC UA-клиенту. Установка не нужна. Здесь лежат только файлы для скачивания и описания версий.
+**Industrial OPC Bridge** — бесплатный OPC UA-сервер для Windows 7–11: опрашивает контроллеры и счётчики по Modbus, Siemens S7 и OPC UA, Allen-Bradley EtherNet/IP, Beckhoff ADS, Omron FINS, Mitsubishi MC, BACnet/IP, МЭК 104, M-Bus и DLMS и отдаёт теги любой SCADA или OPC UA-клиенту. Установка не нужна. Начиная с версии 0.1.53 исходный код доступен под лицензией [Apache-2.0](LICENSE).
 
 - **Скачать:** [последняя версия](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/latest), страница на сайте — [scadora.app/ru/tools/opc-bridge/](https://scadora.app/ru/tools/opc-bridge/).
 - **Ошибки и пожелания:** [Issues](https://github.com/AnatoliiRavkov/industrial-opc-bridge/issues), можно на русском.
