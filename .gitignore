@@ -1,3 +1,5 @@
 /target/
 /opc-server/bin/
 /opc-server/obj/
+**/bin/
+**/obj/

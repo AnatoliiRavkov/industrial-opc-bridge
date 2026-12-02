@@ -1,0 +1,11 @@
+diff --git a/examples/server_example_basic_io/server_example_basic_io.c b/examples/server_example_basic_io/server_example_basic_io.c
+--- a/examples/server_example_basic_io/server_example_basic_io.c
++++ b/examples/server_example_basic_io/server_example_basic_io.c
+@@ -170,6 +170,7 @@
+     IedServer_setWriteAccessPolicy(iedServer, IEC61850_FC_DC, ACCESS_POLICY_ALLOW);
+ 
+     /* MMS server will be instructed to start listening for client connections. */
++    IedServer_setLocalIpAddress(iedServer, "127.0.0.1");
+     IedServer_start(iedServer, tcpPort);
+ 
+     if (!IedServer_isRunning(iedServer))

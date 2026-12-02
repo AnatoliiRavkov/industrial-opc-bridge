@@ -170,6 +170,7 @@ main(int argc, char** argv)
     IedServer_setWriteAccessPolicy(iedServer, IEC61850_FC_DC, ACCESS_POLICY_ALLOW);
 
     /* MMS server will be instructed to start listening for client connections. */
+    IedServer_setLocalIpAddress(iedServer, "127.0.0.1");
     IedServer_start(iedServer, tcpPort);
 
     if (!IedServer_isRunning(iedServer))
