@@ -1,0 +1,28 @@
+name: Industrial OPC Bridge x86
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: dotnet restore opc-server/ModbusOpcServer.csproj
+      - run: dotnet build opc-server/ModbusOpcServer.csproj -c Release --no-restore
+      - run: python release-notices.py --bridge-only
+      - name: Validate project and x86 release
+        shell: powershell
+        run: |
+          & "$env:WINDIR/SysWOW64/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -File scripts/Test-BridgeRelease.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: industrial-opc-bridge-x86
+          path: target/release/bridge-*/industrial-opc-bridge-*-x86.zip
+          if-no-files-found: error

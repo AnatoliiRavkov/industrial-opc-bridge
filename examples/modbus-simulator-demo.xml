@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GatewayProject>
+  <UaPort>4841</UaPort>
+  <NetworkEnabled>false</NetworkEnabled>
+  <Devices>
+    <DeviceConfiguration>
+      <Name>Demo_Modbus</Name>
+      <Mode>TCP</Mode>
+      <Endpoint>127.0.0.1</Endpoint>
+      <Port>1502</Port>
+      <Unit>1</Unit>
+      <Tags>
+        <TagConfiguration>
+          <Name>TestRegister</Name>
+          <Function>3</Function>
+          <Address>0</Address>
+          <Writable>true</Writable>
+          <DataType>UInt16</DataType>
+        </TagConfiguration>
+      </Tags>
+    </DeviceConfiguration>
+  </Devices>
+</GatewayProject>
