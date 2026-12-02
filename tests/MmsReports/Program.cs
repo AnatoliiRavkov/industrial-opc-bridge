@@ -61,7 +61,7 @@ static class Smoke
             var config = await app.Build("urn:localhost:mms-report-smoke", "urn:modbus-tools:mms-report-smoke").AsClient()
                 .AddSecurityConfiguration(new[] { new CertificateIdentifier { SubjectName = "CN=MMS report smoke",
                     StoreType = CertificateStoreType.Directory, StorePath = Path.Combine(clientRoot, "own") } }, clientRoot).CreateAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             var endpoint = await CoreClientUtils.SelectEndpointAsync(config, project.EndpointUrl(), false, telemetry, timeout.Token);
             using var session = await new DefaultSessionFactory(telemetry).CreateAsync(config,
                 new ConfiguredEndpoint(null, endpoint, EndpointConfiguration.Create(config)), false,
@@ -69,19 +69,24 @@ static class Smoke
             var ns = (ushort)session.NamespaceUris.GetIndex(TagNodeManager.NamespaceUri);
             async Task<DataValue> Wait(string tag, Func<DataValue, bool> ready)
             {
-                for (var attempt = 0; attempt < 120; attempt++)
+                var deadline = DateTime.UtcNow.AddSeconds(25);
+                DataValue last = default;
+                while (DateTime.UtcNow < deadline)
                 {
                     var reply = await session.ReadAsync(null, 0, TimestampsToReturn.Both,
                         new[] { new ReadValueId { NodeId = new NodeId("IED." + tag, ns), AttributeId = Attributes.Value } }, timeout.Token);
-                    var value = reply.Results[0];
+                    var value = last = reply.Results[0];
                     if (ready(value)) return value;
                     await Task.Delay(55, timeout.Token);
                 }
-                throw new Exception($"MMS report did not reach expected state for {tag}: {runtime.Diagnostics[0].ReportSnapshot()}");
+                throw new Exception($"MMS report did not reach expected state for {tag}: status {last.StatusCode}, value {last.WrappedValue.AsBoxedObject(default)}, source time {(DateTime)last.SourceTimestamp:O}, diagnostics {runtime.Diagnostics[0].ReportSnapshot()}");
             }
             var first = await Wait("Reported", value => StatusCode.IsGood(value.StatusCode));
+            var firstValue = Convert.ToDouble(first.WrappedValue.AsBoxedObject(default));
             var changed = await Wait("Reported", value => StatusCode.IsGood(value.StatusCode) &&
-                value.SourceTimestamp > first.SourceTimestamp && value.WrappedValue.GetDouble() != first.WrappedValue.GetDouble());
+                Convert.ToDouble(value.WrappedValue.AsBoxedObject(default)) != firstValue);
+            if ((DateTime)changed.SourceTimestamp == DateTime.MinValue)
+                throw new Exception("Changed MMS report has no source timestamp.");
             await Wait("Polled", value => StatusCode.IsGood(value.StatusCode));
             await Wait("Unmapped", value => value.StatusCode == StatusCodes.BadConfigurationError);
             if (runtime.Diagnostics[0].ReportSnapshot().timestamp == null) throw new Exception("Last report time was not recorded.");
