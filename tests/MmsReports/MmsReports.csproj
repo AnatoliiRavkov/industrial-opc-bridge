@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework><OutputType>Exe</OutputType><PlatformTarget>x86</PlatformTarget>
+    <DefineConstants Condition="'$(BridgeMms)' != 'false'">$(DefineConstants);IEC61850_MMS</DefineConstants>
+    <LangVersion>latest</LangVersion><AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.VisualBasic" />
+    <Reference Include="System.ServiceProcess" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Security" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="2.0.2" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="2.0.2" />
+    <PackageReference Include="S7netplus" Version="0.20.0" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Compile Include="../../opc-server/UaRuntime.cs" />
+    <Compile Include="../../opc-server/UiLanguage.cs" />
+    <Compile Include="../../opc-server/GatewayService.cs" />
+    <Compile Include="../../opc-server/ModbusDriver.cs" />
+    <Compile Include="../../opc-server/ModbusAsciiFrame.cs" />
+    <Compile Include="../../opc-server/FinsDriver.cs" />
+    <Compile Include="../../opc-server/McDriver.cs" />
+    <Compile Include="../../opc-server/MbusDriver.cs" />
+    <Compile Include="../../opc-server/Iec104Driver.cs" />
+    <Compile Include="../../opc-server/DlmsDriver.cs" />
+    <Compile Include="../../opc-server/DlmsHdlc.cs" />
+    <Compile Include="../../opc-server/NetworkScalarDrivers.cs" />
+    <Compile Include="../../opc-server/LogixDriver.cs" />
+    <Compile Include="../../opc-server/SiemensUaDriver.cs" />
+    <Compile Include="../../opc-server/NetworkDiscovery.cs" />
+    <Compile Include="../../opc-server/SclTags.cs" />
+    <Compile Include="../../opc-server/Iec61850Reports.cs" />
+    <Compile Include="../../opc-server/DlmsArchive.cs" />
+    <Compile Include="../../opc-server/DemoDevices.cs" />
+    <Compile Include="../../opc-server/Drivers.cs" />
+    <Compile Include="../../opc-server/SiemensDriver.cs" />
+    <Compile Include="../../opc-server/TagCodec.cs" />
+    <Compile Include="../../opc-server/TagAddress.cs" />
+    <Compile Include="../../opc-server/TiaTagWorkbook.cs" />
+    <Compile Include="../../opc-server/PollPlan.cs" />
+    <Compile Include="../../opc-server/DeviceDiagnostics.cs" />
+    <Compile Include="../../opc-server/TagCsv.cs" />
+    <Compile Include="../../opc-server/ProjectFiles.cs" />
+  </ItemGroup>
+</Project>
