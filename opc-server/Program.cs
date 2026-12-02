@@ -12,7 +12,11 @@ namespace ModbusOpcServer;
 internal static class Program
 {
     internal const string ProductName = "Industrial OPC Bridge";
+#if IEC61850_MMS
+    private const string Version = "0.1.54";
+#else
     private const string Version = "0.1.53";
+#endif
     internal const string WindowTitle = ProductName + " " + Version;
 
     [STAThread]
