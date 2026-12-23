@@ -13,9 +13,9 @@ internal static class Program
 {
     internal const string ProductName = "Industrial OPC Bridge";
 #if IEC61850_MMS
-    private const string Version = "0.1.54";
+    private const string Version = "0.1.69";
 #else
-    private const string Version = "0.1.53";
+    private const string Version = "0.1.69";
 #endif
     internal const string WindowTitle = ProductName + " " + Version;
 

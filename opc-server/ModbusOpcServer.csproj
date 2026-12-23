@@ -5,8 +5,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <PlatformTarget>x86</PlatformTarget>
     <LangVersion>latest</LangVersion>
-    <Version>0.1.53</Version>
-    <Version Condition="'$(BridgeMms)' == 'true'">0.1.54</Version>
+    <Version>0.1.69</Version>
+    <Version Condition="'$(BridgeMms)' == 'true'">0.1.69</Version>
     <DefineConstants Condition="'$(BridgeMms)' == 'true'">$(DefineConstants);IEC61850_MMS</DefineConstants>
     <ApplicationIcon>../assets/industrial-opc-bridge.ico</ApplicationIcon>
     <Product>Industrial OPC Bridge</Product>

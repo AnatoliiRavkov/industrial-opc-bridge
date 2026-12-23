@@ -141,7 +141,7 @@ internal sealed class SiemensUaDriver : NetworkScalarDriver
 
     public override object Read(byte unit, TagConfiguration tag) => ReadTag(tag, null);
 
-    internal object ReadTag(TagConfiguration tag, Action<string> stage)
+    internal object ReadTag(TagConfiguration tag, Action<string> stage, Action<DataValue> sample = null)
     {
         using var timer = new CancellationTokenSource(Timeout);
         try
@@ -150,13 +150,16 @@ internal sealed class SiemensUaDriver : NetworkScalarDriver
             stage?.Invoke(UiLanguage.T("Чтение тега", "Tag read"));
             var node = ExpandedNodeId.ToNodeId(ExpandedNodeId.Parse(tag.Symbol), session.NamespaceUris);
             if (node.IsNull) throw new NetworkReadException("The OPC UA namespace is not present on the PLC.");
-            var response = session.ReadAsync(null, 0, TimestampsToReturn.Neither,
+            var timestamps = sample == null ? TimestampsToReturn.Neither : TimestampsToReturn.Source;
+            var response = session.ReadAsync(null, 0, timestamps,
                 new[] { new ReadValueId { NodeId = node, AttributeId = Attributes.Value } }, timer.Token).GetAwaiter().GetResult();
             var value = response.Results[0];
             var scalar = value.WrappedValue.AsBoxedObject(default);
             if (!StatusCode.IsGood(value.StatusCode) || scalar is not (bool or sbyte or byte or short or ushort or int or uint or long or ulong or float or double or string))
                 throw new NetworkReadException($"OPC UA variable {tag.Symbol}: {value.StatusCode} or unsupported value.");
-            return ConvertValue(tag, scalar);
+            var converted = ConvertValue(tag, scalar);
+            sample?.Invoke(value);
+            return converted;
         }
         catch (ServiceResultException error)
         {

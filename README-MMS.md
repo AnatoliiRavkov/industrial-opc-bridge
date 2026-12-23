@@ -1,4 +1,4 @@
-# Industrial OPC Bridge 0.1.54 with IEC 61850 MMS
+# Industrial OPC Bridge 0.1.69 with IEC 61850 MMS
 
 This source bundle corresponds to the x86 MMS edition. The combined distribution is provided under GPL-3.0-or-later (COPYING). The bridge source originally released under Apache-2.0 retains that license (LICENSE). Third-party terms, including the terms of the native library, are in THIRD-PARTY-NOTICES.txt and the upstream source tree.
 

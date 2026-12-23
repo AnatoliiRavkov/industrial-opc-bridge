@@ -5,7 +5,7 @@ Industrial OPC Bridge is a Windows x86 application and service that exposes tags
 ## Choose a download
 
 - [Standard Windows x86 edition](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/latest) covers the standard drivers and OPC UA.
-- [IEC 61850 MMS Windows x86 edition](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/tag/v0.1.54-mms) adds MMS. The download includes the corresponding source under GPL-3.0-or-later. New MMS releases are listed on the [releases page](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases).
+- [IEC 61850 MMS Windows x86 edition](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/tag/v0.1.69-mms) adds MMS. The download includes the corresponding source under GPL-3.0-or-later. New MMS releases are listed on the [releases page](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases).
 - Both downloads run without Python. Open the ZIP and run ModbusOpcServer.exe.
 
 ## First run with Modbus Simulator
