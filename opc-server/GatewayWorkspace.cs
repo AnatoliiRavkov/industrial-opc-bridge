@@ -16,6 +16,7 @@ internal sealed partial class GatewayForm
     private static readonly Color Sidebar = Color.FromArgb(240, 244, 249);
     private static readonly Color Accent = Color.FromArgb(34, 99, 182);
     private readonly List<string> tableNames = new();
+    private readonly Button addBatch = new() { AutoSize = true, Text = UiLanguage.T("Добавить группу…", "Add batch…") };
     private readonly ListBox tables = new() { Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.None };
     private readonly Label deviceHeading = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.BottomLeft };
     private readonly Label deviceDetail = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
@@ -187,7 +188,7 @@ internal sealed partial class GatewayForm
         searchTools.Controls.Add(probeDevice, 3, 0);
         tagTools.Controls.Add(searchTools, 1, 0);
         main.Controls.Add(tagTools, 0, 1);
-        main.Controls.Add(ToolRow(new Padding(0, 3, 0, 0), deviceSettings, addTag, write, findIec, moveTag, csvMenu), 0, 2);
+        main.Controls.Add(ToolRow(new Padding(0, 3, 0, 0), deviceSettings, addTag, addBatch, write, findIec, moveTag, csvMenu), 0, 2);
         main.Controls.Add(tags, 0, 3);
         work.Controls.Add(main, 2, 0);
         root.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = Line, Margin = Padding.Empty }, 0, 3);
@@ -202,9 +203,11 @@ internal sealed partial class GatewayForm
         tableOptions.Click += (_, _) => ShowTableOptions();
         moveTag.Click += (_, _) => MoveCurrentTag();
         addTag.Click += (_, _) => InsertTag();
+        addBatch.Click += (_, _) => AddDeviceTags();
         findIec.Click += (_, _) =>
         {
             if (SelectedProtocol == DlmsDriver.Protocol) FindDlmsObjects();
+            else if (SelectedProtocol == SiemensUaDriver.Protocol) AddDeviceTags();
             else if (Drivers.UsesSymbol(SelectedProtocol)) FindNetworkObjects();
             else FindIecSignals();
         };
@@ -220,14 +223,16 @@ internal sealed partial class GatewayForm
         var csv = new ContextMenuStrip();
         var importTia = new ToolStripMenuItem(UiLanguage.T("Импорт из TIA Portal (.xlsx)…", "Import from TIA Portal (.xlsx)…"));
         var exportTia = new ToolStripMenuItem(UiLanguage.T("Экспорт в TIA Portal (.xlsx)…", "Export to TIA Portal (.xlsx)…"));
+        var compareTia = new ToolStripMenuItem(UiLanguage.T("Сравнить DB с TIA XML…", "Compare DB with TIA XML…"));
+        compareTia.Click += (_, _) => CompareTiaDb();
         importTia.Click += (_, _) => ImportTiaTags();
         exportTia.Click += (_, _) => ExportTiaTags();
         csv.Opening += (_, _) =>
         {
-            importTia.Enabled = SelectedProtocol == "S7" && runtime == null && !busy;
+            compareTia.Enabled = importTia.Enabled = SelectedProtocol == "S7" && runtime == null && !busy && !probingDevice;
             exportTia.Enabled = SelectedProtocol == "S7" && !busy;
         };
-        csv.Items.AddRange(new ToolStripItem[] { importTags, exportTags, new ToolStripSeparator(), importTia, exportTia });
+        csv.Items.AddRange(new ToolStripItem[] { importTags, exportTags, new ToolStripSeparator(), importTia, exportTia, compareTia });
         var dlmsArchive = new ToolStripMenuItem(UiLanguage.T("Архив DLMS…", "DLMS archive…"));
         dlmsArchive.Click += (_, _) =>
         {
@@ -472,9 +477,16 @@ internal sealed partial class GatewayForm
                 ? UiLanguage.T("Введи IP или выбери HDLC для COM-порта. Пароль LLS включается отдельно.",
                     "Enter an IP address or select HDLC for a COM port. Enable Password if the meter requires LLS.")
             : UiLanguage.T("Укажи драйвер, параметры связи и интервал опроса.", "Choose a driver, enter the connection details and set the polling interval.");
-        EventHandler driverChanged = (_, _) => SetHint();
+        bool HasSetupWizard() => adding && (Drivers.IsModbus(SelectedProtocol) || SelectedProtocol is "S7" or SiemensUaDriver.Protocol);
+        void RefreshStep()
+        {
+            SetHint();
+            ok.Text = HasSetupWizard() ? UiLanguage.T("Далее", "Next")
+                : adding ? UiLanguage.T("Добавить", "Add") : UiLanguage.T("Применить", "Apply");
+        }
+        EventHandler driverChanged = (_, _) => RefreshStep();
         mode.SelectedIndexChanged += driverChanged;
-        SetHint();
+        RefreshStep();
         heading.Controls.Add(headingHint, 0, 1);
         dialog.Controls.AddRange(new Control[] { connection, footer, heading });
         dialog.AcceptButton = ok;
@@ -484,9 +496,31 @@ internal sealed partial class GatewayForm
         {
             try
             {
-                edited = ReadConnection(adding ? newDevice.Tags : previous.Tags, adding);
+                var candidate = ReadConnection(adding ? newDevice.Tags : previous.Tags, adding);
                 if (adding && (SelectedProtocol is Iec104Driver.Protocol or DlmsDriver.Protocol || Drivers.UsesSymbol(SelectedProtocol)))
-                    edited.Tags = Array.Empty<TagConfiguration>();
+                    candidate.Tags = Array.Empty<TagConfiguration>();
+                if (HasSetupWizard())
+                {
+                    TagConfiguration[] configured;
+                    if (candidate.Mode == "S7")
+                    {
+                        using var next = new S7BatchForm(candidate, null) { Font = Font };
+                        if (next.ShowDialog(dialog) != DialogResult.OK) return;
+                        configured = next.SelectedTags;
+                    }
+                    else
+                    {
+                        using var next = new DeviceSetupForm(candidate) { Font = Font };
+                        if (next.ShowDialog(dialog) != DialogResult.OK) return;
+                        configured = next.SelectedTags;
+                    }
+                    if (configured != null)
+                    {
+                        candidate.Tags = configured;
+                        candidate.TagTables = candidate.Tags.Select(tag => tag.Table).Where(table => table.Length > 0).Distinct().ToArray();
+                    }
+                }
+                edited = candidate;
                 dialog.DialogResult = DialogResult.OK;
             }
             catch (Exception error) { MessageBox.Show(dialog, error.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
@@ -602,6 +636,8 @@ internal sealed partial class GatewayForm
         findIec.Visible = iec || dlms || networkObjects;
         findIec.Enabled = editable && (iec || dlms || networkObjects);
         probeDevice.Enabled = editable && hasDevice;
+        addBatch.Visible = hasDevice && (Drivers.IsModbus(SelectedProtocol) || SelectedProtocol == "S7");
+        addBatch.Enabled = editable && addBatch.Visible;
         errorFilter.Enabled = hasDevice;
         write.Visible = !iec && SelectedProtocol != DlmsDriver.Protocol && !Drivers.UsesSymbol(SelectedProtocol);
         deviceSettings.Enabled = addTable.Enabled = addTag.Enabled = removeDevice.Enabled = editable && hasDevice;

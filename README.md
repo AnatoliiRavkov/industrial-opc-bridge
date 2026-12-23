@@ -25,12 +25,12 @@ Starting with version 0.1.53, Industrial OPC Bridge source code is available und
 ## Choose a download
 
 - [Standard Windows x86 edition](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/latest) covers the standard drivers and OPC UA.
-- [IEC 61850 MMS Windows x86 edition](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/tag/v0.1.54-mms) adds MMS. The download includes the corresponding source under GPL-3.0-or-later. New MMS releases are listed on the [releases page](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases).
+- [IEC 61850 MMS Windows x86 edition](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/tag/v0.1.69-mms) adds MMS. The download includes the corresponding source under GPL-3.0-or-later. New MMS releases are listed on the [releases page](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases).
 - Both downloads run without Python. Open the ZIP and run ModbusOpcServer.exe.
 
 ## Download
 
-Get `industrial-opc-bridge-<version>-x86.zip` from **[Releases](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/latest)**, unpack it to any folder and run `ModbusOpcServer.exe`: there is nothing to install. It runs on 32- and 64-bit Windows 7 SP1, 8.1, 10 and 11 with .NET Framework 4.8 (built into Windows 10 and 11). The Windows service needs administrator rights. Every release lists the SHA-256 checksum; the archive includes THIRD-PARTY-NOTICES.txt with the licenses of third-party components. The IEC 61850 (MMS) driver is not part of the published builds.
+Get `industrial-opc-bridge-<version>-x86.zip` from **[Releases](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/latest)**, unpack it to any folder and run `ModbusOpcServer.exe`: there is nothing to install. It runs on 32- and 64-bit Windows 7 SP1, 8.1, 10 and 11 with .NET Framework 4.8 (built into Windows 10 and 11). The Windows service needs administrator rights. Every release lists the SHA-256 checksum; the archive includes THIRD-PARTY-NOTICES.txt with the licenses of third-party components. The IEC 61850 (MMS) driver is in the separate MMS edition, see [Choose a download](#choose-a-download).
 
 ## What it does
 
@@ -38,7 +38,10 @@ Get `industrial-opc-bridge-<version>-x86.zip` from **[Releases](https://github.c
 - Allen-Bradley CompactLogix and ControlLogix over EtherNet/IP; Beckhoff TwinCAT over ADS; Omron FINS/UDP; Mitsubishi MC/SLMP; BACnet/IP with device discovery
 - Reading IEC 60870-5-104, wired M-Bus through a TCP gateway and DLMS/COSEM electricity meters by OBIS, including Profile Generic archives and HDLC over a COM port
 - Tags of several devices on one OPC UA endpoint, with quality and timestamps
+- Tag group wizards for Modbus (TCP, RTU, ASCII), Siemens S7 and Siemens OPC UA: preview, overlap check and test read before the tags are added
+- Import of global DBs from TIA Portal XML and comparison of a DB with a newer export
 - Tag tables with an address builder, paste from Excel, CSV and TIA Portal PLC tag import
+- Device counters and tag quality in the `_System` folder of the OPC UA server
 - A local mode or a network mode with Basic256Sha256 encryption and trusted certificates; writes only to permitted tags
 - A connection test before start, per-device diagnostics and installation as a Windows service with autostart
 
@@ -86,5 +89,6 @@ All tools: **[scadora.app/tools](https://scadora.app/tools/)**.
 **Industrial OPC Bridge** — бесплатный OPC UA-сервер для Windows 7–11: опрашивает контроллеры и счётчики по Modbus, Siemens S7 и OPC UA, Allen-Bradley EtherNet/IP, Beckhoff ADS, Omron FINS, Mitsubishi MC, BACnet/IP, МЭК 104, M-Bus и DLMS и отдаёт теги любой SCADA или OPC UA-клиенту. Установка не нужна. Начиная с версии 0.1.53 исходный код доступен под лицензией [Apache-2.0](LICENSE).
 
 - **Скачать:** [последняя версия](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/latest), страница на сайте — [scadora.app/ru/tools/opc-bridge/](https://scadora.app/ru/tools/opc-bridge/).
+- **С драйвером МЭК 61850 (MMS):** [отдельная сборка](https://github.com/AnatoliiRavkov/industrial-opc-bridge/releases/tag/v0.1.69-mms) под GPL-3.0, исходный код — в архиве.
 - **Ошибки и пожелания:** [Issues](https://github.com/AnatoliiRavkov/industrial-opc-bridge/issues), можно на русском.
 - **Другие программы:** [Scadora](https://github.com/AnatoliiRavkov/scadora-releases) (SCADA и HMI), [Modbus Tools](https://github.com/AnatoliiRavkov/modbus-tools), [Modbus Simulator](https://github.com/AnatoliiRavkov/modbus-simulator).

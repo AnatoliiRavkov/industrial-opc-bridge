@@ -118,7 +118,16 @@ internal sealed class UaRuntime
                 ? Task.WhenAll(polling, Task.Run(() => PollReports(factory.Nodes, device, diagnostics, deviceIndex, update, token)))
                 : polling;
         }
-        worker = Task.WhenAll(workers);
+        worker = Task.WhenAll(Task.WhenAll(workers), MonitorDiagnostics(factory.Nodes, cancellation.Token));
+    }
+
+    private static async Task MonitorDiagnostics(TagNodeManager manager, CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            manager.UpdateDiagnostics();
+            await Task.Delay(1000, token).ConfigureAwait(false);
+        }
     }
 
     internal Task<ServiceResult> WriteFromMonitor(int deviceIndex, int tagIndex, Variant value) =>
@@ -393,6 +402,7 @@ internal sealed class TagNodeFactory : INodeManagerFactory
     private readonly DeviceDiagnostics[] diagnostics;
     private readonly bool uaWrites;
 
+
     internal TagNodeFactory(DeviceConfiguration[] devices, DriverConnection[] links, DeviceDiagnostics[] diagnostics, bool uaWrites)
     {
         this.devices = devices;
@@ -420,6 +430,69 @@ internal sealed class TagNodeManager : CustomNodeManager2
     private readonly DeviceDiagnostics[] diagnostics;
     private readonly BaseDataVariableState[][] variables;
     private readonly bool uaWrites;
+    private readonly List<Action> systemUpdates = new();
+
+    internal void UpdateDiagnostics()
+    {
+        lock (Lock)
+            foreach (var update in systemUpdates) update();
+    }
+
+    private void AddSystemTags(FolderState parent, string path, DeviceDiagnostics source, BaseDataVariableState[] tags)
+    {
+        var folder = CreateFolder(parent, "$System/" + path, "_System");
+        var fields = new Dictionary<string, BaseDataVariableState>();
+        void Set(string name, object value)
+        {
+            var field = fields[name];
+            var next = TagCodec.ToVariant(value);
+            if (field.StatusCode == StatusCodes.Good && field.Value.Equals(next)) return;
+            field.Value = next;
+            field.Timestamp = DateTime.UtcNow;
+            field.StatusCode = StatusCodes.Good;
+            field.ClearChangeMasks(SystemContext, false);
+        }
+        void Add(string name, NodeId type)
+        {
+            var field = new BaseDataVariableState(folder)
+            {
+                NodeId = new NodeId($"$System/{path}/{name}", NamespaceIndex),
+                BrowseName = new QualifiedName(name, NamespaceIndex),
+                DisplayName = new LocalizedText(name),
+                TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
+                ReferenceTypeId = ReferenceTypeIds.Organizes,
+                DataType = type,
+                ValueRank = ValueRanks.Scalar,
+                AccessLevel = AccessLevels.CurrentRead,
+                UserAccessLevel = AccessLevels.CurrentRead,
+                StatusCode = StatusCodes.BadWaitingForInitialData
+            };
+            fields.Add(name, field);
+            folder.AddChild(field);
+        }
+        Add("GoodTagCount", DataTypeIds.Int32);
+        Add("TagCount", DataTypeIds.Int32);
+        Add("ReadCount", DataTypeIds.Int64);
+        Add("WriteCount", DataTypeIds.Int64);
+        Add("ErrorCount", DataTypeIds.Int64);
+        Add("ResponseCount", DataTypeIds.Int64);
+        Add("ReconnectCount", DataTypeIds.Int64);
+        Add("LastDurationMs", DataTypeIds.Int64);
+        Add("LastSuccessUtc", DataTypeIds.String);
+        systemUpdates.Add(() =>
+        {
+            var d = source.Snapshot();
+            Set("GoodTagCount", tags.Count(t => StatusCode.IsGood(t.StatusCode)));
+            Set("TagCount", tags.Length);
+            Set("ReadCount", d.reads);
+            Set("WriteCount", d.writes);
+            Set("ErrorCount", d.errors);
+            Set("ResponseCount", d.responses);
+            Set("ReconnectCount", d.reconnects);
+            Set("LastDurationMs", d.duration);
+            Set("LastSuccessUtc", d.success?.ToUniversalTime().ToString("O") ?? "");
+        });
+    }
 
     internal TagNodeManager(IServerInternal server, ApplicationConfiguration configuration,
         DeviceConfiguration[] devices, DriverConnection[] links, DeviceDiagnostics[] diagnostics, bool uaWrites)
@@ -475,6 +548,7 @@ internal sealed class TagNodeManager : CustomNodeManager2
                 slave.AddChild(variable);
                 variables[index][offset] = variable;
             }
+            AddSystemTags(slave, path, diagnostic, variables[index]);
         }
         AddPredefinedNode(SystemContext, channel);
     }
