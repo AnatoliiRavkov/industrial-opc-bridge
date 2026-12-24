@@ -32,6 +32,8 @@ internal sealed class UaRuntime
         if (project.Devices.Length == 0)
             throw new InvalidOperationException(UiLanguage.T("Добавь хотя бы одно устройство перед запуском OPC UA.", "Add at least one device before starting OPC UA."));
         progress?.Report(UiLanguage.T("Подготовка конфигурации OPC UA…", "Preparing OPC UA configuration…"));
+        foreach (var device in project.Devices)
+            foreach (var tag in device.Tags) TagProcessing.Validate(device, tag);
         var endpointUrl = project.EndpointUrl();
         var certificateFolder = project.NetworkEnabled ? NetworkPki(dataFolder) : Path.Combine(dataFolder, "pki");
         var telemetry = DefaultTelemetry.Create(_ => { });
@@ -159,6 +161,10 @@ internal sealed class UaRuntime
     {
         var iec = device.Mode == Iec104Driver.Protocol;
         var blocks = iec ? Array.Empty<PollBlock>() : PollBlock.Build(device);
+        var periods = blocks.Select(block => block.Tags.Length == 0 ? device.Interval :
+            TagProcessing.Period(device, device.Tags[block.Tags[0]])).ToArray();
+        var due = new long[blocks.Length];
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         if (device.Mode == "S7") diagnostics.SetS7Tags(device.Tags.Length);
         T ReadWithRetry<T>(Func<T> read)
         {
@@ -172,13 +178,15 @@ internal sealed class UaRuntime
         }
         void Publish(int index, object value, string message, StatusCode? quality = null, DateTime? sourceTime = null)
         {
-            nodes.Publish(deviceIndex, index, value, quality, sourceTime);
+            value = TagProcessing.Engineering(device.Tags[index], value);
+            if (!nodes.Publish(deviceIndex, index, value, quality, sourceTime)) return;
             update?.Invoke(deviceIndex, index, value == null ? null : TagCodec.Display(value), message);
         }
 
         while (!cancellation.IsCancellationRequested)
         {
             var started = System.Diagnostics.Stopwatch.StartNew();
+            var cycle = clock.ElapsedMilliseconds;
             var disconnected = false;
             if (iec)
             {
@@ -213,6 +221,8 @@ internal sealed class UaRuntime
             }
             for (var blockIndex = 0; blockIndex < blocks.Length && !cancellation.IsCancellationRequested; blockIndex++)
             {
+                if (due[blockIndex] > cycle) continue;
+                due[blockIndex] = cycle + periods[blockIndex];
                 var block = blocks[blockIndex];
                 var slot = 0;
                 try
@@ -252,10 +262,11 @@ internal sealed class UaRuntime
                 {
                     disconnected = true;
                     var message = error.GetBaseException().Message;
-                    for (var pending = blockIndex; pending < blocks.Length; pending++)
+                    Array.Clear(due, 0, due.Length);
+                    for (var pending = 0; pending < blocks.Length; pending++)
                     {
                         var members = blocks[pending].Tags;
-                        for (var index = pending == blockIndex ? slot : 0; index < members.Length; index++)
+                        for (var index = 0; index < members.Length; index++)
                             if (device.Mode != Iec61850Driver.Protocol || !device.Tags[members[index]].MmsFromReport)
                                 Publish(members[index], null, message);
                     }
@@ -265,6 +276,7 @@ internal sealed class UaRuntime
             if (device.Mode == "S7") diagnostics.CompleteS7Cycle(started.Elapsed.TotalMilliseconds);
             var delay = Math.Max(0, device.Interval - (int)started.ElapsedMilliseconds);
             if (disconnected) delay = Math.Max(delay, device.ReconnectDelayMs);
+            else if (due.Length > 0) delay = (int)Math.Max(1L, due.Min() - clock.ElapsedMilliseconds);
             await Task.Delay(delay, cancellation).ConfigureAwait(false);
         }
     }
@@ -274,7 +286,8 @@ internal sealed class UaRuntime
     {
         void Publish(int index, object value, StatusCode quality, DateTime? sourceTime = null)
         {
-            nodes.Publish(deviceIndex, index, value, quality, sourceTime);
+            value = TagProcessing.Engineering(device.Tags[index], value);
+            if (!nodes.Publish(deviceIndex, index, value, quality, sourceTime)) return;
             update?.Invoke(deviceIndex, index, value == null ? null : TagCodec.Display(value),
                 StatusCode.IsGood(quality) ? "Good" : quality.ToString());
         }
@@ -333,7 +346,8 @@ internal sealed class UaRuntime
             .ToLookup(item => Iec61850Driver.ReportSymbol(item.tag.Symbol), StringComparer.Ordinal);
         void Publish(int index, object value, string message, StatusCode quality, DateTime? time = null)
         {
-            nodes.Publish(deviceIndex, index, value, quality, time);
+            value = TagProcessing.Engineering(device.Tags[index], value);
+            if (!nodes.Publish(deviceIndex, index, value, quality, time)) return;
             update?.Invoke(deviceIndex, index, value == null ? null : TagCodec.Display(value), message);
         }
         foreach (var group in mapped)
@@ -526,7 +540,7 @@ internal sealed class TagNodeManager : CustomNodeManager2
             for (var offset = 0; offset < device.Tags.Length; offset++)
             {
                 var tag = device.Tags[offset];
-                var type = TagCodec.Resolve(device, tag);
+                var type = TagProcessing.Output(device, tag);
                 var canWrite = uaWrites && tag.Writable && Drivers.CanWrite(device, tag);
                 var access = (byte)(AccessLevels.CurrentRead | (canWrite ? AccessLevels.CurrentWrite : 0));
                 var variable = new BaseDataVariableState(slave)
@@ -542,6 +556,26 @@ internal sealed class TagNodeManager : CustomNodeManager2
                     UserAccessLevel = access,
                     StatusCode = StatusCodes.BadWaitingForInitialData,
                 };
+                if (!string.IsNullOrEmpty(tag.EngineeringUnit))
+                {
+                    var unit = new PropertyState(variable)
+                    {
+                        NodeId = new NodeId($"$Units/{path}/{tag.Name}", NamespaceIndex),
+                        BrowseName = new QualifiedName("EngineeringUnits",0),
+                        DisplayName = new LocalizedText("EngineeringUnits"),
+                        ReferenceTypeId = ReferenceTypeIds.HasProperty,
+                        TypeDefinitionId = VariableTypeIds.PropertyType,
+                        DataType = DataTypeIds.EUInformation,
+                        ValueRank = ValueRanks.Scalar,
+                        AccessLevel = AccessLevels.CurrentRead,
+                        UserAccessLevel = AccessLevels.CurrentRead,
+                        Value = Variant.From(new ExtensionObject(new EUInformation { NamespaceUri = "urn:scadora:units", UnitId = -1,
+                            DisplayName = new LocalizedText(tag.EngineeringUnit), Description = new LocalizedText(tag.EngineeringUnit) })),
+                        StatusCode = StatusCodes.Good,
+                        Timestamp = DateTime.UtcNow
+                    };
+                    variable.AddChild(unit);
+                }
                 if (canWrite)
                     variable.OnSimpleWriteValue = (ISystemContext _, NodeState _, ref Variant value) =>
                         WriteTag(driver, diagnostic, device, tag, type, value);
@@ -576,10 +610,14 @@ internal sealed class TagNodeManager : CustomNodeManager2
                 || value.TypeInfo.ValueRank != ValueRanks.Scalar)
                 return StatusCodes.BadTypeMismatch;
             var decoded = TagCodec.FromVariant(type, value);
-            driver.Write(device, tag, decoded, diagnostics);
+            driver.Write(device, tag, TagProcessing.ToRaw(device,tag,decoded), diagnostics);
             return ServiceResult.Good;
         }
         catch (Exception error) when (Drivers.IsDeviceReplyError(error))
+        {
+            return new ServiceResult(StatusCodes.BadDeviceFailure, new LocalizedText(error.Message));
+        }
+        catch (WriteMismatchException error)
         {
             return new ServiceResult(StatusCodes.BadDeviceFailure, new LocalizedText(error.Message));
         }
@@ -599,22 +637,28 @@ internal sealed class TagNodeManager : CustomNodeManager2
         var tag = device.Tags[tagIndex];
         if (!tag.Writable || !Drivers.CanWrite(device, tag))
             return StatusCodes.BadNotWritable;
-        var type = TagCodec.Resolve(device, tag);
+        var type = TagProcessing.Output(device, tag);
         var result = WriteTag(links[deviceIndex], diagnostics[deviceIndex], device, tag, type, value);
         if (!ServiceResult.IsBad(result))
-            Publish(deviceIndex, tagIndex, TagCodec.FromVariant(type, value));
+            Publish(deviceIndex, tagIndex, TagCodec.FromVariant(type, value), force: true);
         return result;
     }
 
-    internal void Publish(int deviceIndex, int index, object value, StatusCode? error = null, DateTime? sourceTime = null)
+    internal bool Publish(int deviceIndex, int index, object value, StatusCode? error = null, DateTime? sourceTime = null, bool force = false)
     {
         lock (Lock)
         {
             var tag = variables[deviceIndex][index];
+            var config = devices[deviceIndex].Tags[index];
+            if (!force && config.Deadband > 0 && value != null && StatusCode.IsGood(tag.StatusCode) &&
+                tag.StatusCode.Equals(error ?? StatusCodes.Good) &&
+                TagProcessing.Suppress(TagCodec.FromVariant(TagProcessing.Output(devices[deviceIndex],config),tag.Value), value, config.Deadband))
+                return false;
             if (value != null) tag.Value = TagCodec.ToVariant(value);
             tag.StatusCode = error ?? (value == null ? StatusCodes.BadNoCommunication : StatusCodes.Good);
             if (value != null || sourceTime.HasValue) tag.Timestamp = sourceTime ?? DateTime.UtcNow;
             tag.ClearChangeMasks(SystemContext, false);
+            return true;
         }
     }
 }

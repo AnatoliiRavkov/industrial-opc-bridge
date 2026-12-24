@@ -18,7 +18,8 @@ internal static class TagCsv
     {
         using var writer = new StreamWriter(path, false, new UTF8Encoding(true));
         var areaColumn = fins ? "FinsArea" : mc ? "McArea" : s7 ? "S7Area" : mode == Iec61850Driver.Protocol ? "MmsFromReport" : null;
-        writer.WriteLine(string.Join(";", areaColumn == null ? Columns : Columns.Concat(new[] { areaColumn })));
+        writer.WriteLine(string.Join(";", areaColumn == null ? Columns : Columns.Concat(new[] { areaColumn })) +
+            ";ScanMs;Gain;Offset;EngineeringUnit;Deadband;VerifyWrite");
         foreach (var tag in tags)
         {
             var name = NeedsEscape(tag.Name) ? "'" + tag.Name : tag.Name;
@@ -28,8 +29,11 @@ internal static class TagCsv
                 Drivers.UsesSymbol(mode) ? Quote(tag.Symbol) : dlms ? tag.DlmsObis : fins ? FinsAddress(tag) : mc ? McAddress(tag) : s7 ? S7Address(tag) : Number(iec ? tag.IecIoa : tag.Address), tag.DataType.ToString(),
                 Number(tag.StringLength), tag.SwapBytes ? "1" : "0", tag.ReverseWords ? "1" : "0", tag.Writable ? "1" : "0",
             });
-            writer.WriteLine(fins ? $"{row};{tag.FinsArea}" : mc ? $"{row};{tag.McArea}" : s7 ? $"{row};{tag.S7Area}" :
-                mode == Iec61850Driver.Protocol ? $"{row};{(tag.MmsFromReport ? 1 : 0)}" : row);
+            var wire = fins ? $"{row};{tag.FinsArea}" : mc ? $"{row};{tag.McArea}" : s7 ? $"{row};{tag.S7Area}" :
+                mode == Iec61850Driver.Protocol ? $"{row};{(tag.MmsFromReport ? 1 : 0)}" : row;
+            var unit = tag.EngineeringUnit ?? "";
+            writer.WriteLine(string.Join(";", wire, Number(tag.ScanMs), TagCodec.Display(tag.Gain), TagCodec.Display(tag.Offset),
+                Quote(NeedsEscape(unit) ? "'" + unit : unit), TagCodec.Display(tag.Deadband), tag.VerifyWrite ? "1" : "0"));
         }
     }
 
@@ -118,8 +122,21 @@ internal static class TagCsv
                 if (enteredLength.Length != 0 &&
                     !int.TryParse(enteredLength, NumberStyles.None, CultureInfo.InvariantCulture, out length))
                     throw new FormatException(UiLanguage.T("Некорректная длина String.", "Invalid string length."));
+                double Scalar(string key, double fallback)
+                {
+                    var text = Field(key);
+                    if (text == "") return fallback;
+                    if (!double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                        || !TagProcessing.Finite(n)) throw new FormatException(key);
+                    return n;
+                }
+                var unit = Field("EngineeringUnit");
+                if (unit.StartsWith("'", StringComparison.Ordinal) && NeedsEscape(unit.Substring(1))) unit=unit.Substring(1);
+                if (!int.TryParse(Field("ScanMs", "0") == "" ? "0" : Field("ScanMs", "0"), out var ms)) throw new FormatException("ScanMs");
                 var tag = new TagConfiguration
                 {
+                    ScanMs=ms, Gain=Scalar("Gain",1), Offset=Scalar("Offset",0), EngineeringUnit=unit,
+                    Deadband=Scalar("Deadband",0), VerifyWrite=Boolean(Field("VerifyWrite")),
                     Name = name, Function = dlms ? dlmsAttribute : s7 ? (byte)3 : (byte)area,
                     DataBlock = dlms ? dlmsClass : s7 ? s7Area == S7Area.DB ? area : (ushort)0 : (ushort)1,
                     DlmsObis = dlms ? Field("Address") : "",
@@ -133,6 +150,9 @@ internal static class TagCsv
                     Writable = Boolean(Field("Writable")),
                 };
                 Validate(tag, s7, names, fins, mc, mbus, iec, dlms, mode);
+                var driver = mode != "" ? mode : s7 ? "S7" : fins ? "FINS/UDP" : mc ? McDriver.Protocol
+                    : mbus ? MbusDriver.Protocol : iec ? Iec104Driver.Protocol : dlms ? DlmsDriver.Protocol : "TCP";
+                TagProcessing.Validate(new DeviceConfiguration { Mode=driver },tag);
                 tags.Add(tag);
             }
             catch (Exception error) when (error is FormatException || error is MalformedLineException)

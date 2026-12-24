@@ -121,7 +121,22 @@ internal sealed partial class GatewayForm
             };
             language.DropDownItems.Add(item);
         }
-        menu.Items.AddRange(new ToolStripItem[] { project, ua, view, language });
+        var about = new ToolStripMenuItem(UiLanguage.T("О программе", "About"));
+        about.DropDownItems.Add(new ToolStripMenuItem(Program.WindowTitle) { Enabled = false });
+        void Link(string label, string url)
+        {
+            var item = new ToolStripMenuItem(label) { ToolTipText = url };
+            item.Click += (_, _) =>
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+                catch (Exception error) { MessageBox.Show(this, error.Message + Environment.NewLine + url, Program.ProductName); }
+            };
+            about.DropDownItems.Add(item);
+        }
+        Link(UiLanguage.T("Сайт Scadora", "Scadora website"),
+            UiLanguage.T("https://scadora.app/ru/tools/opc-bridge/", "https://scadora.app/tools/opc-bridge/"));
+        Link("GitHub", "https://github.com/AnatoliiRavkov/industrial-opc-bridge");
+        menu.Items.AddRange(new ToolStripItem[] { project, ua, view, language, about });
         header.Controls.Add(menu, 1, 0);
         MainMenuStrip = menu;
         root.Controls.Add(header, 0, 0);

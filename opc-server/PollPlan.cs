@@ -35,7 +35,7 @@ internal sealed class PollBlock
         foreach (var area in Enumerable.Range(0, device.Tags.Length).GroupBy(index =>
         {
             var tag = device.Tags[index];
-            return (Area: s7 ? (byte)tag.S7Area : fins ? (byte)tag.FinsArea : mc ? (byte)tag.McArea : tag.Function,
+            return (Period: TagProcessing.Period(device, tag), Area: s7 ? (byte)tag.S7Area : fins ? (byte)tag.FinsArea : mc ? (byte)tag.McArea : tag.Function,
                 Db: s7 && tag.S7Area == S7Area.DB ? tag.DataBlock : (ushort)0);
         }))
         {

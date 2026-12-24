@@ -4,6 +4,12 @@
 
 ## Industrial OPC Bridge
 
+### 0.1.70
+
+- Добавлены ссылки на сайт Scadora и GitHub в разделе «О программе». Для отдельных тегов можно настроить период опроса, масштабирование, единицу измерения, Deadband и проверку записи чтением. Настройки сохраняются в проекте и CSV.
+- Added links to the Scadora website and GitHub in About. Added per-tag scan intervals, scaling, engineering units, deadband and write verification by readback. Settings persist in projects and CSV files.
+- Додано посилання на сайт Scadora та GitHub у розділі «Про програму». Для окремих тегів можна налаштувати період опитування, масштабування, одиницю вимірювання, Deadband і перевірку запису зчитуванням. Параметри зберігаються у проєкті та CSV.
+
 ### 0.1.69
 
 - В OPC UA добавлена папка _System с доступными для чтения счётчиками устройства и качеством тегов.
