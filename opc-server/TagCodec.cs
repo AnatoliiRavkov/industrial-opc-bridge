@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Globalization;
 using System.Text;
@@ -195,5 +196,76 @@ internal static class TagCodec
         }
         Transform(bytes, tag);
         return bytes;
+    }
+}
+
+internal static class TagProcessing
+{
+    internal static bool Timed(DeviceConfiguration d, TagConfiguration t) =>
+        d.Mode != MbusDriver.Protocol && d.Mode != Iec104Driver.Protocol &&
+        !(d.Mode == SiemensUaDriver.Protocol && d.SiemensUaSubscribe) &&
+        !(d.Mode == Iec61850Driver.Protocol && t.MmsFromReport);
+
+    internal static int Period(DeviceConfiguration d, TagConfiguration t) =>
+        t.ScanMs > 0 && Timed(d,t) ? t.ScanMs : d.Interval;
+
+    internal static bool Scaled(TagConfiguration t) => t.Gain != 1 || t.Offset != 0;
+    internal static bool Finite(double n) => !double.IsNaN(n) && !double.IsInfinity(n);
+    internal static TagDataType Output(DeviceConfiguration d, TagConfiguration t) =>
+        Scaled(t) ? TagDataType.Float64 : TagCodec.Resolve(d,t);
+
+    internal static void Validate(DeviceConfiguration d, TagConfiguration t)
+    {
+        void Reject(string ru, string en) => throw new FormatException(t.Name + " — " + UiLanguage.T(ru,en));
+        if (t.ScanMs != 0 && (t.ScanMs < 10 || t.ScanMs > 3600000 || !Timed(d,t)))
+            Reject("Укажите 0 для периода устройства или 10–3600000 мс для циклического чтения.",
+                "Use 0 for device timing or 10–3600000 ms for a polled tag.");
+        if (!Finite(t.Gain) || t.Gain == 0 || !Finite(t.Offset) || !Finite(t.Deadband) || t.Deadband < 0)
+            Reject("Проверьте коэффициент, смещение и Deadband. Коэффициент не может быть нулевым.",
+                "Check gain, offset and deadband. Gain cannot be zero.");
+        if (TagCodec.Resolve(d,t) is TagDataType.Boolean or TagDataType.String &&
+            (Scaled(t) || t.Deadband != 0 || !string.IsNullOrEmpty(t.EngineeringUnit)))
+            Reject("Для Boolean и String недоступны масштаб, единицы и Deadband.",
+                "Scaling, units and deadband require a numeric tag.");
+        if (t.VerifyWrite && (!t.Writable || !Drivers.CanWrite(d,t)))
+            Reject("Для проверки записи разрешите запись тега.", "Write verification requires a writable tag.");
+        if ((t.EngineeringUnit?.Length ?? 0)>32 || (t.EngineeringUnit ?? "").Any(char.IsControl))
+            Reject("Единица измерения должна содержать до 32 печатных символов.", "Unit must contain up to 32 printable characters.");
+    }
+
+    internal static object Engineering(TagConfiguration t, object raw) =>
+        raw == null || !Scaled(t) ? raw : Convert.ToDouble(raw) * t.Gain + t.Offset;
+
+    internal static object ToRaw(DeviceConfiguration d, TagConfiguration t, object value)
+    {
+        if (!Scaled(t)) return value;
+        var raw = (Convert.ToDouble(value) - t.Offset) / t.Gain;
+        if (!Finite(raw)) throw new ArgumentOutOfRangeException(nameof(value));
+        var type = TagCodec.Resolve(d,t);
+        if (type == TagDataType.Float64) return raw;
+        if (type == TagDataType.Float32 && Math.Abs(raw) <= float.MaxValue) return (float)raw;
+        if (type == TagDataType.Float32 || Math.Abs(raw) > 9007199254740991d ||
+            Math.Abs(raw - Math.Round(raw)) > 1e-7 ||
+            !TagCodec.TryParse(type, Math.Round(raw).ToString("0", System.Globalization.CultureInfo.InvariantCulture), out var parsed))
+            throw new ArgumentOutOfRangeException(nameof(value), UiLanguage.T("Значение не представимо в исходном типе.", "Value cannot be represented by the raw type."));
+        return parsed;
+    }
+
+    internal static bool Suppress(object previous, object current, double band)
+    {
+        if (previous == null || current == null || band <= 0) return false;
+        if (previous is long or ulong)
+            return (double)Math.Abs(Convert.ToDecimal(previous)-Convert.ToDecimal(current)) < band;
+        return Math.Abs(Convert.ToDouble(previous)-Convert.ToDouble(current)) < band;
+    }
+
+    internal static void Copy(TagConfiguration from, TagConfiguration to)
+    {
+        to.ScanMs=from.ScanMs;
+        to.Gain=from.Gain;
+        to.Offset=from.Offset;
+        to.Deadband=from.Deadband;
+        to.EngineeringUnit=from.EngineeringUnit ?? "";
+        to.VerifyWrite=from.VerifyWrite;
     }
 }

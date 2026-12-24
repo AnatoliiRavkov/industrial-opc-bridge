@@ -97,6 +97,18 @@ public sealed class DeviceConfiguration
 
 public sealed class TagConfiguration
 {
+    [System.ComponentModel.DefaultValue(0)]
+    public int ScanMs { get; set; }
+    [System.ComponentModel.DefaultValue(1.0)]
+    public double Gain { get; set; } = 1;
+    [System.ComponentModel.DefaultValue(0.0)]
+    public double Offset { get; set; }
+    [System.ComponentModel.DefaultValue("")]
+    public string EngineeringUnit { get; set; } = "";
+    [System.ComponentModel.DefaultValue(0.0)]
+    public double Deadband { get; set; }
+    [System.ComponentModel.DefaultValue(false)]
+    public bool VerifyWrite { get; set; }
     public string Symbol { get; set; } = "";
     public bool MmsFromReport { get; set; }
     internal TagConfiguration Copy() => (TagConfiguration)MemberwiseClone();
@@ -204,7 +216,17 @@ internal sealed class DriverConnection : IDisposable
 
     internal void Write(DeviceConfiguration device, TagConfiguration tag, object value, DeviceDiagnostics diagnostics)
     {
-        Exchange(diagnostics, true, device.TimeoutMs, link => { link.Write(device.Unit, tag, value); return null; });
+        lock (gate)
+        {
+            Exchange(diagnostics, true, device.TimeoutMs, link => { link.Write(device.Unit, tag, value); return null; });
+            if (tag.VerifyWrite)
+            {
+                var actual = Read(device, tag, diagnostics);
+                if (!object.Equals(actual, value))
+                    throw new WriteMismatchException(UiLanguage.T("Проверка записи не пройдена", "Write verification failed")
+                        + $" ({tag.Name})  {TagCodec.Display(value)} ≠ {TagCodec.Display(actual)}");
+            }
+        }
     }
 
     private object Exchange(DeviceDiagnostics diagnostics, bool write, int timeout, Func<IDeviceDriver, object> operation)
@@ -254,3 +276,5 @@ internal sealed class DriverConnection : IDisposable
         }
     }
 }
+
+internal sealed class WriteMismatchException : Exception { internal WriteMismatchException(string message) : base(message) { } }

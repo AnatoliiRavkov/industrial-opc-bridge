@@ -149,6 +149,7 @@ internal static class ProjectFiles
                     throw new FormatException(UiLanguage.T($"{device.Name}: неверный тип тега.", $"{device.Name}: invalid tag type."));
                 if (!string.IsNullOrEmpty(tag.Table) && !tables.Contains(tag.Table))
                     throw new FormatException(UiLanguage.T($"{device.Name} / {tag.Name}: таблица «{tag.Table}» отсутствует в проекте.", $"{device.Name} / {tag.Name}: table “{tag.Table}” is missing from the project."));
+                TagProcessing.Validate(device, tag);
                 try { TagCsv.Validate(tag, device.Mode == "S7", names, fins, mc, mbus, iec, dlms, device.Mode); }
                 catch (FormatException error) { throw new FormatException($"{device.Name} / {tag.Name}: {error.Message}", error); }
             }

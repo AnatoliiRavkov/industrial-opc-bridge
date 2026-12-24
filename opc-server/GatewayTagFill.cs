@@ -28,6 +28,18 @@ internal sealed partial class GatewayForm
     private void WireTagFill()
     {
         var context = new ContextMenuStrip();
+        var processing = context.Items.Add(UiLanguage.T("Параметры тега…", "Tag settings…"));
+        DataGridViewRow clickedRow = null;
+        DataGridViewRow settingsRow = null;
+        processing.Click += (_,_) => EditProcessing(settingsRow);
+        tags.CellMouseDown += (_,e) =>
+        {
+            clickedRow = e.Button == MouseButtons.Right && e.RowIndex >= 0 ? tags.Rows[e.RowIndex] : null;
+            if (clickedRow != null && e.ColumnIndex >= 0 &&
+                !tags.Rows[e.RowIndex].Cells[e.ColumnIndex].Selected)
+                tags.CurrentCell = tags.Rows[e.RowIndex].Cells[e.ColumnIndex];
+        };
+        context.Items.Add(new ToolStripSeparator());
         var paste = context.Items.Add(UiLanguage.T("Вставить", "Paste"));
         var fill = context.Items.Add(UiLanguage.T("Продолжить ряд…", "Fill series…"));
         var delete = context.Items.Add(UiLanguage.T("Удалить выделенные строки", "Delete selected rows"));
@@ -40,7 +52,10 @@ internal sealed partial class GatewayForm
             fill.Enabled = CanFillTags;
             delete.Enabled = CanDeleteTagRows;
             paste.Enabled = CanPasteTags;
-            e.Cancel = !fill.Enabled && !delete.Enabled && !paste.Enabled;
+            settingsRow = clickedRow ?? tags.CurrentRow;
+            clickedRow = null;
+            processing.Enabled = runtime == null && !busy && settingsRow?.IsNewRow==false;
+            e.Cancel = !processing.Enabled && !fill.Enabled && !delete.Enabled && !paste.Enabled;
         };
         tags.ContextMenuStrip = context;
         tags.KeyDown += (_, e) =>

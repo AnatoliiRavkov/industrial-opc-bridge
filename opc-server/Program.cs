@@ -13,9 +13,9 @@ internal static class Program
 {
     internal const string ProductName = "Industrial OPC Bridge";
 #if IEC61850_MMS
-    private const string Version = "0.1.69";
+    private const string Version = "0.1.70";
 #else
-    private const string Version = "0.1.69";
+    private const string Version = "0.1.70";
 #endif
     internal const string WindowTitle = ProductName + " " + Version;
 
@@ -184,6 +184,15 @@ internal sealed partial class GatewayForm : Form
         tags.Columns.Add(new DataGridViewTextBoxColumn { Name = "TableKey", Visible = false });
         tags.Columns.Add(new DataGridViewTextBoxColumn { Name = "Comment", HeaderText = UiLanguage.T("Комментарий", "Comment"), Visible = false });
         tags.Columns.Add(new DataGridViewCheckBoxColumn { Name = "MmsFromReport", HeaderText = UiLanguage.T("Из отчёта", "From report"), Visible = false, FillWeight = 70 });
+        tags.Columns.Add(new DataGridViewTextBoxColumn { Name="Processing",Visible=false,ReadOnly=true,ValueType=typeof(object) });
+        tags.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex != tags.Columns["Value"].Index || e.Value == null) return;
+            var t = tags.Rows[e.RowIndex].Cells["Processing"].Value as TagConfiguration;
+            if (string.IsNullOrEmpty(t?.EngineeringUnit)) return;
+            e.Value = $"{e.Value} {t.EngineeringUnit}";
+            e.FormattingApplied = true;
+        };
         tags.Columns["Value"].ReadOnly = true;
         tags.Columns["Quality"].ReadOnly = true;
         WireTagEditors();
@@ -633,7 +642,7 @@ internal sealed partial class GatewayForm : Form
                     : Drivers.UsesSymbol(SelectedProtocol) ? tag.Symbol
                     : SelectedProtocol == "S7" ? TagCsv.S7Address(tag) : tag.Address.ToString(),
                 tag.DataType.ToString(), tag.StringLength, tag.SwapBytes, tag.ReverseWords, tag.Writable,
-                null, null, tag.Table, tag.Comment, tag.MmsFromReport,
+                null, null, tag.Table, tag.Comment, tag.MmsFromReport, tag.Copy(),
     };
 
     private void RefreshDevices(int index)
@@ -807,6 +816,8 @@ internal sealed partial class GatewayForm : Form
                 Address = address, IecIoa = ioa, Writable = write, DataType = type, StringLength = length,
                 SwapBytes = swapBytes, ReverseWords = reverseWords,
             };
+            if (row.Cells["Processing"].Value is TagConfiguration settings) TagProcessing.Copy(settings,tag);
+            if (!tag.Writable) tag.VerifyWrite=false;
             try { TagCsv.Validate(tag, isS7, names, fins, mc, mbus, iec, dlms, SelectedProtocol); }
             catch (FormatException error)
             {
@@ -852,7 +863,7 @@ internal sealed partial class GatewayForm : Form
             if (string.IsNullOrEmpty(password))
                 throw new InvalidOperationException(UiLanguage.T("Введи пароль для профиля LLS.", "Enter the password for the LLS profile."));
         }
-        return new DeviceConfiguration
+        var resultDevice = new DeviceConfiguration
         {
             Name = configuredName, Mode = SelectedProtocol, Endpoint = targetEndpoint,
             Port = (int)(SelectedProtocol switch
@@ -894,6 +905,8 @@ internal sealed partial class GatewayForm : Form
             TagTables = adding ? Array.Empty<string>() : tableNames.ToArray(),
             TimeoutMs = (int)timeout.Value, ReadRetries = (int)retries.Value, ReconnectDelayMs = (int)reconnect.Value,
         };
+        foreach (var item in configuredTags) TagProcessing.Validate(resultDevice,item);
+        return resultDevice;
     }
 
     private void ImportTags()
@@ -1101,7 +1114,7 @@ internal sealed partial class GatewayForm : Form
         var deviceIndex = selected;
         var device = devices[deviceIndex];
         var tag = device.Tags[row];
-        var type = TagCodec.Resolve(device, tag);
+        var type = TagProcessing.Output(device, tag);
         var current = Convert.ToString(tags.Rows[row].Cells["Value"].Value) ?? "";
         using var editor = new Form
         {
@@ -1111,7 +1124,7 @@ internal sealed partial class GatewayForm : Form
         };
         var description = new Label
         {
-            Text = $"{device.Name} · {tag.Name} ({type})",
+            Text = $"{device.Name} · {tag.Name} ({type}) {tag.EngineeringUnit}",
             Location = new Point(12, 12), Size = new Size(306, 20), AutoEllipsis = true,
         };
         var input = new TextBox { Text = current, Location = new Point(12, 36), Width = 306 };
