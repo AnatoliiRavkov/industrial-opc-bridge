@@ -12,7 +12,8 @@ internal static class TiaDbComparison
         internal readonly TagConfiguration After;
         internal Change(TagConfiguration before, TagConfiguration after) { Before = before; After = after; }
         internal bool WritableTypeChange => Before?.Writable == true && After != null &&
-            TagCodec.Resolve(new DeviceConfiguration { Mode = "S7" }, Before) != After.DataType;
+            (TagCodec.Resolve(new DeviceConfiguration { Mode = "S7" }, Before) != After.DataType ||
+                After.DataType == TagDataType.String && Before.StringLength != After.StringLength);
     }
 
     internal static Change[] Compare(TagConfiguration[] current, TagConfiguration[] imported, bool complete)
@@ -33,11 +34,13 @@ internal static class TiaDbComparison
             }
             var oldType = prior.DataType == TagDataType.Auto
                 ? (prior.S7Bit >= 0 ? TagDataType.Boolean : TagDataType.UInt16) : prior.DataType;
-            if (prior.Address == tag.Address && prior.S7Bit == tag.S7Bit && oldType == tag.DataType) continue;
+            if (prior.Address == tag.Address && prior.S7Bit == tag.S7Bit && oldType == tag.DataType &&
+                (tag.DataType != TagDataType.String || prior.StringLength == tag.StringLength)) continue;
             var updated = prior.Copy();
             updated.Address = tag.Address;
             updated.S7Bit = tag.S7Bit;
             updated.DataType = tag.DataType;
+            if (tag.DataType == TagDataType.String) updated.StringLength = tag.StringLength;
             changes.Add(new Change(prior, updated));
         }
         if (complete)
@@ -51,6 +54,13 @@ internal static class TiaDbComparison
         var untouched = current.Where(tag => !updates.ContainsKey(tag)).ToArray();
         var added = chosen.Where(change => change.After != null).Select(change => change.After).ToArray();
         var settings = new DeviceConfiguration { Mode = "S7", Tags = untouched };
+        foreach (var tag in added)
+        {
+            TagProcessing.Validate(settings, tag);
+            if (tag.DataType == TagDataType.String && (tag.SwapBytes || tag.ReverseWords))
+                throw new FormatException(tag.Name + UiLanguage.T(" — отключите перестановку байтов и слов перед переходом на STRING.",
+                    " — disable byte and word swapping before changing to STRING."));
+        }
         var conflict = S7BatchForm.FindConflicts(settings, added, true).FirstOrDefault(row => row.Conflict != null);
         if (conflict != null)
             throw new FormatException($"{conflict.Tag.Name} · {conflict.Conflict}");

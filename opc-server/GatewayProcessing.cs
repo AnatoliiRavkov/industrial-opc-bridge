@@ -43,9 +43,10 @@ internal sealed partial class GatewayForm
         if (SelectedProtocol==McDriver.Protocol && Enum.TryParse<McArea>(Convert.ToString(row.Cells["Function"].Value),out var mc)) tag.McArea=mc;
         var timed=TagProcessing.Timed(device,tag);
         var scan=Field(T("Период опроса, мс","Scan interval, ms"),16,tag.ScanMs.ToString());
-        scan.Enabled=timed;
+        scan.Enabled=timed && string.IsNullOrEmpty(tag.ScanGroup);
         if (!timed) scan.Text="0";
-        LabelAt(timed ? T("0 — период устройства. Допустимо от 10 до 3 600 000 мс.","0 uses device timing. Range 10 to 3,600,000 ms.")
+        LabelAt(!string.IsNullOrEmpty(tag.ScanGroup) ? T("Период задаёт группа «","Period set by group “") + tag.ScanGroup + T("».","”.")
+            : timed ? T("0 — период устройства. Допустимо от 10 до 3 600 000 мс.","0 uses device timing. Range 10 to 3,600,000 ms.")
             : T("Период задаёт источник данных или подписка.","Timing is controlled by the data source or subscription."),43,27,true);
         var gain=Field(T("Коэффициент","Gain"),80,TagCodec.Display(tag.Gain));
         var offset=Field(T("Смещение","Offset"),112,TagCodec.Display(tag.Offset));

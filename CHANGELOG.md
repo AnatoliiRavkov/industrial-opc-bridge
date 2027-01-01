@@ -4,6 +4,160 @@
 
 ## Industrial OPC Bridge
 
+### 0.1.95
+
+- RU. Добавлено чтение архива расчётных тегов текущего запуска через OPC UA HistoryRead с проверкой прав, качеством, временем и постраничной выдачей.
+- EN. Added OPC UA HistoryRead for archived calculations in the current run, with access checks, quality, timestamps and paging.
+- UK. Додано читання архіву розрахункових тегів поточного запуску через OPC UA HistoryRead з перевіркою прав, якістю, часом і сторінками.
+
+### 0.1.94
+
+- RU. В «О программе» добавлен отчёт для поддержки (устройства, локальный сервер и строки таблицы).
+- EN. Added a support report to About (devices, local runtime and grid rows).
+- UK. У «Про програму» додано звіт для підтримки (пристрої, локальний сервер і рядки таблиці).
+
+### 0.1.93
+
+- RU. В окне групп опроса можно временно менять число повторов чтения и паузу переподключения устройства. Для S7 показаны согласованный PDU, заполнение запросов и дробление чтений.
+- EN. The polling groups dialog supports temporary changes to device read retries and reconnect delay. S7 diagnostics show negotiated PDU size, payload utilization and split reads.
+- UK. У вікні груп опитування можна тимчасово змінювати кількість повторів читання та паузу повторного підключення пристрою. Для S7 показано узгоджений PDU, заповнення запитів і поділ читань.
+
+### 0.1.92
+
+- RU. В диагностике устройств добавлены время последнего успешного чтения тега, длительность запроса и счётчики успехов и ошибок. Период циклической группы можно временно менять до остановки сервера.
+- EN. Device diagnostics show the last good sample, request duration, successes and errors per tag. Change the polling period of a cyclic group until the server stops.
+- UK. У діагностиці пристроїв додано час останнього успішного читання тега, тривалість запиту й лічильники успішних читань та помилок. Період циклічної групи можна тимчасово змінити до зупинки сервера.
+
+### 0.1.91
+
+- RU. Добавлены сравнение плана опроса с фактическими вызовами драйвера, проверка NodeId, адресов и прав таблиц, предупреждения о сроке сертификатов и журнал отказов активации и превышения лимита сеансов.
+- EN. Compare the polling plan with actual driver calls. Review NodeIds, addresses and table permissions, see certificate expiry warnings and track activation rejections and session limit events.
+- UK. Додано порівняння плану опитування з фактичними викликами драйвера, перевірку NodeId, адрес і прав таблиць, попередження про строк дії сертифікатів і журнал відмов активації та перевищення ліміту сеансів.
+
+### 0.1.90
+
+- В монитор службы добавлены время цикла, скорость поступления значений и доля опоздавших циклов. Отчёт XLSX содержит показатели по каждому устройству.
+- The service monitor shows cycle duration, incoming value rate and late cycles versus total cycles. XLSX reports include per-device metrics.
+- Монітор служби показує тривалість циклу, швидкість надходження значень і частку запізнілих циклів. Звіт XLSX містить показники кожного пристрою.
+
+- Диагностика устройства показывает длительность последнего цикла опроса, среднее, максимум и число полученных значений Good в секунду.
+- Device diagnostics show the last, mean and peak polling cycle durations and incoming Good values per second.
+- Діагностика пристрою показує тривалість останнього циклу опитування, середнє, максимум і кількість отриманих значень Good за секунду.
+
+### 0.1.89
+
+- Добавлены журнал подключений и закрытия сеансов OPC UA, счётчики запросов и ошибок по клиентам и настройка лимита одновременных сеансов.
+- Added OPC UA session history with closure reasons, per-session request and error counters, and a configurable concurrent session limit.
+- Додано журнал підключень і закриття сеансів OPC UA, лічильники запитів і помилок за сеансами й налаштування ліміту одночасних сеансів.
+
+### 0.1.88
+
+- Добавлен монитор клиентов OPC UA с IP-адресами, сеансами, подписками и отключением выбранного сеанса в приложении и службе Windows.
+- Added an OPC UA client monitor with IP addresses, sessions, subscriptions and selective session disconnection in the desktop app and Windows service.
+- Додано монітор клієнтів OPC UA з IP-адресами, сеансами, підписками й відключенням вибраного сеансу в застосунку та службі Windows.
+
+### 0.1.87
+
+- Добавлены вход клиентов OPC UA по логину и паролю через SignAndEncrypt и настройка прав пользователей на устройства и таблицы тегов.
+- Added OPC UA username and password authentication over SignAndEncrypt and per-user permissions for devices and tag tables.
+- Додано вхід клієнтів OPC UA за логіном і паролем через SignAndEncrypt та налаштування прав користувачів на пристрої й таблиці тегів.
+
+### 0.1.86
+
+- Добавлены права записи для пользователей Windows, подтверждение ручной записи, проверка качества и журнал команд и изменений показаний.
+- Added Windows user write permissions, manual write confirmation, quality checks and a log of write commands and observed value changes.
+- Додано права запису для користувачів Windows, підтвердження ручного запису, перевірку якості та журнал команд і змін показань.
+
+### 0.1.85
+
+- В мониторе службы появились журнал действий операторов, резервные копии с восстановлением и сравнение проекта службы с редактором или копией.
+- The service monitor now includes an operator activity log, project backup and restore, and comparison with the editor or a backup.
+- У моніторі служби з’явилися журнал дій операторів, резервні копії з відновленням і порівняння проєкту служби з редактором або копією.
+
+### 0.1.84
+
+- Добавлены монитор тегов и диагностика службы Windows, выбор приоритета канала и применение проекта с откатом при ошибке запуска или сохранения.
+- Added Windows service tag monitoring, diagnostics, channel preference and project deployment with rollback on startup or save failure.
+- Додано монітор тегів і діагностику служби Windows, вибір пріоритету каналу й застосування проєкту з відновленням попереднього в разі помилки запуску або збереження.
+
+### 0.1.83
+
+- Добавлены ручной выбор приоритетного канала, фоновая проверка доступности и журнал переключений с экспортом в Excel.
+- Added manual channel preference, background connection checks and a channel switch log with Excel export.
+- Додано ручний вибір пріоритетного каналу, фонову перевірку доступності та журнал перемикань з експортом в Excel.
+
+### 0.1.82
+
+- Добавлены резервное подключение, автоматическое переключение чтения и возврат, индикация канала в диагностике и OPC UA. Запись на резерв по умолчанию отключена.
+- Added a backup connection, automatic read failover and failback, and channel status in diagnostics and OPC UA. Backup writes are disabled by default.
+- Додано резервне підключення, автоматичне перемикання читання та повернення, індикацію каналу в діагностиці й OPC UA. Запис на резерв за замовчуванням вимкнено.
+
+### 0.1.81
+
+- Журнал связи сохраняется на диск. Добавлены отчёты о доступности за сутки и месяц, рейтинг проблемных устройств и экспорт диагностики и отчётов в Excel.
+- Connection logs now persist on disk. Added daily and monthly availability reports, device rankings and Excel export for diagnostics and reports.
+- Журнал зв’язку зберігається на диску. Додано звіти про доступність за добу й місяць, рейтинг проблемних пристроїв та експорт діагностики й звітів в Excel.
+
+### 0.1.80
+
+- В диагностике устройств добавлены статистика и график времени ответа, журнал потери и восстановления связи и рекомендации по настройке опроса.
+- Device diagnostics now include response time statistics and charts, a connection loss and recovery log, and polling recommendations.
+- У діагностиці пристроїв додано статистику й графік часу відповіді, журнал втрати та відновлення зв’язку й рекомендації з налаштування опитування.
+
+### 0.1.79
+
+- Добавлены поиск в архиве по датам, общий график выбранных сеансов и поиск выходов за пороги с переходом к эпизоду на графике.
+- Added date range search, combined charts for selected archive sessions and a limit violation list with navigation to each episode.
+- Додано пошук в архіві за датами, спільний графік вибраних сеансів і пошук виходів за пороги з переходом до епізоду на графіку.
+
+### 0.1.78
+
+- На графиках архива появились два измерительных курсора, разницы времени и значений по каждому тегу, масштабирование колёсиком и сдвиг обоих периодов сравнения мышью.
+- Archive charts now support two measurement cursors, time and value differences per tag, mouse wheel zoom and linked panning of both comparison periods.
+- На графіках архіву додано два вимірювальні курсори, різниці часу та значень для кожного тега, масштабування коліщатком і синхронне переміщення обох періодів порівняння.
+
+### 0.1.77
+
+- Для графиков архива добавлены раздельные шкалы, выбор цвета тега, линии аварийных порогов и экспорт PNG. В CSV значений сохраняются Low и High.
+- Archive charts now support individual scales, custom tag colors, alarm threshold lines and PNG export. Sample CSV files now include Low and High.
+- Для графіків архіву додано окремі шкали, вибір кольору тега, лінії аварійних порогів та експорт PNG. У CSV значень зберігаються Low і High.
+
+### 0.1.76
+
+- В истории значений появились именованные наборы тегов, экспорт сводки и отсчётов в Excel и автоматическое обновление графиков выбранного сеанса.
+- Value history now supports named tag sets, Excel export of statistics and samples, and automatic chart updates for the selected session.
+- В історії значень додано іменовані набори тегів, експорт зведення та відліків в Excel й автоматичне оновлення графіків вибраного сеансу.
+
+### 0.1.75
+
+- На графике архива можно выбрать до шести тегов, сравнить два периода одного сеанса и посмотреть минимум, среднее и максимум по каждому тегу.
+- Archive charts now support up to six tags, comparison of two periods in one session and per-tag minimum, mean and maximum values.
+- На графіку архіву можна вибрати до шести тегів, порівняти два періоди одного сеансу та переглянути мінімум, середнє й максимум для кожного тега.
+
+### 0.1.74
+
+- Добавлены просмотр архивов прошлых сеансов, графики значений с масштабированием и настройка срока хранения для каждой папки. Автоматическое удаление по умолчанию выключено.
+- Added session history, zoomable tag charts and a retention setting for each archive folder. Automatic deletion is off by default.
+- Додано перегляд архівів попередніх сеансів, графіки значень із масштабуванням і налаштування строку зберігання для кожної папки. Автоматичне видалення за замовчуванням вимкнено.
+
+### 0.1.73
+
+- Добавлены редактор формул с тегами разных устройств, квитирование активных аварий с записью оператора и периодический архив значений с экспортом CSV.
+- Added a formula editor for tags across devices, active alarm acknowledgment with operator logging, and periodic value archiving with CSV export.
+- Додано редактор формул із тегами різних пристроїв, квитування активних аварій із записом оператора та періодичний архів значень з експортом CSV.
+
+### 0.1.72
+
+- RU. Добавлены вычисляемые теги из двух источников или тега и константы, верхние и нижние пороги с гистерезисом, журнал аварий и изменений качества с записью в CSV. Результаты и состояния доступны в OPC UA для чтения.
+- EN. Added calculated tags using two inputs or a tag and a constant, high and low limits with hysteresis, and a CSV journal of alarm and quality transitions. Results and alarm states are available as read-only OPC UA variables.
+- UK. Додано обчислювані теги за двома джерелами або тегом і константою, верхні й нижні пороги з гістерезисом та журнал аварій і змін якості із записом у CSV. Результати й стани доступні в OPC UA для читання.
+
+### 0.1.71
+
+- RU. Добавлены именованные группы опроса, настройка периода для выделенных тегов и просмотр блоков чтения. Для Modbus и S7 можно разрешить чтение через небольшие промежутки адресов. Импорт DB из TIA Portal поддерживает STRING[n] и массивы строк с подтверждённым размещением. Сравнение DB показывает изменение длины строки.
+- EN. Added named scan groups, bulk interval editing and a read plan preview. Modbus and S7 can optionally read across small address gaps. TIA Portal DB import supports STRING[n] and arrays of strings with verified contiguous layout. DB comparison detects string length changes.
+- UK. Додано іменовані групи опитування, налаштування періоду для вибраних тегів і перегляд блоків читання. Для Modbus і S7 можна дозволити читання через невеликі проміжки адрес. Імпорт DB з TIA Portal підтримує STRING[n] і масиви рядків із підтвердженим розміщенням. Порівняння DB показує зміну довжини рядка.
+
 ### 0.1.70
 
 - Добавлены ссылки на сайт Scadora и GitHub в разделе «О программе». Для отдельных тегов можно настроить период опроса, масштабирование, единицу измерения, Deadband и проверку записи чтением. Настройки сохраняются в проекте и CSV.

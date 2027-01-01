@@ -220,6 +220,12 @@ internal static class TagProcessing
         if (t.ScanMs != 0 && (t.ScanMs < 10 || t.ScanMs > 3600000 || !Timed(d,t)))
             Reject("Укажите 0 для периода устройства или 10–3600000 мс для циклического чтения.",
                 "Use 0 for device timing or 10–3600000 ms for a polled tag.");
+        var group = t.ScanGroup ?? "";
+        if (group.Length > 60 || group != group.Trim() || group.Any(char.IsControl) || group.Length > 0 && !Timed(d,t))
+            Reject("Проверьте имя группы и режим опроса.", "Check the group name and polling mode.");
+        if (t.ReadGap < 0 || t.ReadGap > 32 || t.ReadGap > 0 &&
+            (group.Length == 0 || !(Drivers.IsModbus(d.Mode) || d.Mode == "S7")))
+            Reject("Промежуток 0–32 доступен для групп Modbus и S7.", "Gaps of 0–32 are available for Modbus and S7 groups.");
         if (!Finite(t.Gain) || t.Gain == 0 || !Finite(t.Offset) || !Finite(t.Deadband) || t.Deadband < 0)
             Reject("Проверьте коэффициент, смещение и Deadband. Коэффициент не может быть нулевым.",
                 "Check gain, offset and deadband. Gain cannot be zero.");
@@ -261,6 +267,8 @@ internal static class TagProcessing
 
     internal static void Copy(TagConfiguration from, TagConfiguration to)
     {
+        to.ScanGroup=from.ScanGroup ?? "";
+        to.ReadGap=from.ReadGap;
         to.ScanMs=from.ScanMs;
         to.Gain=from.Gain;
         to.Offset=from.Offset;

@@ -67,6 +67,7 @@ internal sealed partial class GatewayForm
         var menu = new MenuStrip { BackColor = Navy, ForeColor = Color.White, Dock = DockStyle.None, Anchor = AnchorStyles.Left, Padding = Padding.Empty };
         var project = new ToolStripMenuItem(UiLanguage.T("Проект", "Project"));
         project.DropDownItems.AddRange(new ToolStripItem[] { openProject, saveProject, saveProjectAs });
+        project.DropDownItems.Add(UiLanguage.T("Проверить NodeId и права…","Review NodeIds and permissions…"),null,(_,_)=>ReviewProject());
         project.DropDownItems.Add(new ToolStripSeparator());
         var findBacnetDevices = new ToolStripMenuItem(UiLanguage.T("Найти устройства BACnet/IP…", "Find BACnet/IP devices…"));
         findBacnetDevices.Click += (_, _) => FindBacnetDevices();
@@ -98,10 +99,55 @@ internal sealed partial class GatewayForm
             RefreshServiceBadge();
         };
         ua.DropDownItems.AddRange(new ToolStripItem[] { uaSettings, uaCertificates, windowsService });
+        var accounts = ua.DropDownItems.Add(UiLanguage.T("Пользователи и доступ…","Users and access…"));
+        var clients = ua.DropDownItems.Add(UiLanguage.T("Клиенты OPC UA…","OPC UA clients…"));
+        ua.DropDownOpening += (_,_) =>
+        {
+            accounts.Enabled = !busy && runtime == null;
+            clients.Enabled = !busy && runtime?.Clients != null;
+        };
+        clients.Click += (_,_) =>
+        {
+            var monitor = runtime?.Clients;
+            if (monitor == null) return;
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var user = identity.Name;
+            using var dialog = new UaClientsForm(request => System.Threading.Tasks.Task.Run(() => monitor.Process(request,user)));
+            dialog.ShowDialog(this);
+        };
+        accounts.Click += (_,_) =>
+        {
+            try
+            {
+                using var dialog = new UaAccountsForm(CaptureProject());
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                uaUsers = dialog.Accounts;
+                requireUaLogin = dialog.Required;
+            }
+            catch (Exception ex) { MessageBox.Show(this,ex.Message,Text); }
+        };
+        ua.DropDownItems.Add(UiLanguage.T("Права записи…","Write permissions…"),null,(_,_) =>
+        {
+            try { using var settings = new WritePermissionsForm(); settings.ShowDialog(this); }
+            catch (Exception ex) { MessageBox.Show(this,ex.Message,Text); }
+        });
+        ua.DropDownItems.Add(UiLanguage.T("Журнал тегов…","Tag log…"),null,(_,_) =>
+        {
+            var journal = runtime?.Writes ?? new WriteJournal(demo == null ? DataFolder : System.IO.Path.Combine(DataFolder,"demo"));
+            WriteLogForm.Open(this,() => System.Threading.Tasks.Task.Run(journal.Recent));
+        });
         var view = new ToolStripMenuItem(UiLanguage.T("Вид", "View"));
         var options = new ToolStripMenuItem(UiLanguage.T("Параметры типов в таблице", "Show data type options")) { CheckOnClick = true };
         options.CheckedChanged += (_, _) => ShowTypeOptions(options.Checked);
         view.DropDownItems.Add(options);
+        var plan = view.DropDownItems.Add(UiLanguage.T("Группы и план опроса…", "Scan groups and read plan…"));
+        plan.Click += (_, _) => ShowPollPlan();
+        view.DropDownOpening += (_, _) => plan.Enabled = CanShowPollPlan;
+        var calc = view.DropDownItems.Add(UiLanguage.T("Расчёты и аварии…", "Calculations and alarms…"));
+        calc.Click += (_,_) => ShowCalculations(false);
+        var events = view.DropDownItems.Add(UiLanguage.T("Журнал событий…", "Event journal…"));
+        events.Click += (_,_) => ShowCalculations(true);
+        view.DropDownOpening += (_,_) => calc.Enabled = events.Enabled = !busy && !probingDevice;
         var language = new ToolStripMenuItem(UiLanguage.T("Язык", "Language"));
         foreach (var entry in new[] { (code: "ru", name: "Русский"), (code: "en", name: "English") })
         {
@@ -123,6 +169,18 @@ internal sealed partial class GatewayForm
         }
         var about = new ToolStripMenuItem(UiLanguage.T("О программе", "About"));
         about.DropDownItems.Add(new ToolStripMenuItem(Program.WindowTitle) { Enabled = false });
+        var report = new ToolStripMenuItem(UiLanguage.T("Отчёт для поддержки…", "Support report…"));
+        report.Click += (_, _) =>
+        {
+            var info = Program.WindowTitle + $"\r\nWindows {Environment.OSVersion.Version} / process {IntPtr.Size*8} bit / CLR {Environment.Version}\r\nDevices={devices.Count} / local runtime={runtime != null} / active grid rows={tags.Rows.Count - (tags.NewRowIndex >= 0 ? 1 : 0)}";
+            if (MessageBox.Show(this, info + "\r\n\r\n" + UiLanguage.T("Скопировать отчёт?", "Copy report?"), Program.WindowTitle,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            {
+                try { Clipboard.SetText(info); }
+                catch (System.Runtime.InteropServices.ExternalException ex) { MessageBox.Show(this, ex.Message); }
+            }
+        };
+        about.DropDownItems.Add(report);
         void Link(string label, string url)
         {
             var item = new ToolStripMenuItem(label) { ToolTipText = url };
@@ -475,6 +533,9 @@ internal sealed partial class GatewayForm
         var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(12, 8, 12, 0),
             FlowDirection = FlowDirection.RightToLeft, BackColor = Sidebar };
         footer.Controls.AddRange(new Control[] { cancel, ok });
+        var reserve=new Button { Width=165 };
+        StyleButton(reserve,false);
+        footer.Controls.Add(reserve);
         var heading = new TableLayoutPanel { Dock = DockStyle.Top, Height = 65, Padding = new Padding(15, 5, 15, 5),
             ColumnCount = 1, RowCount = 2, BackColor = Navy };
         heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
@@ -496,10 +557,14 @@ internal sealed partial class GatewayForm
         void RefreshStep()
         {
             SetHint();
+            reserve.Visible=BackupChannel.Supported(SelectedProtocol);
+            reserve.Text=backupProtocol==SelectedProtocol && backupChannel!=null
+                ? UiLanguage.T("Резерв включён…","Backup enabled…") : UiLanguage.T("Резервирование…","Redundancy…");
             ok.Text = HasSetupWizard() ? UiLanguage.T("Далее", "Next")
                 : adding ? UiLanguage.T("Добавить", "Add") : UiLanguage.T("Применить", "Apply");
         }
         EventHandler driverChanged = (_, _) => RefreshStep();
+        reserve.Click+=(_,_)=>{ ConfigureBackup(dialog); RefreshStep(); };
         mode.SelectedIndexChanged += driverChanged;
         RefreshStep();
         heading.Controls.Add(headingHint, 0, 1);

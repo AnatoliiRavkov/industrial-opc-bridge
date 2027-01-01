@@ -18,6 +18,7 @@ internal sealed class BridgeServiceForm : Form
     private readonly Button install = new() { Text = UiLanguage.T("Установить службу…", "Install service…"), Left = 16, Top = 83, Width = 180 };
     private readonly Func<GatewayProject> currentProject;
     private bool busy;
+    private readonly Button monitor = new() { Left = 16, Top = 119, Width = 392, Text = UiLanguage.T("Монитор службы и применение проекта…", "Service monitor and project deployment…") };
 
     internal BridgeServiceForm(Func<GatewayProject> currentProject)
     {
@@ -26,7 +27,20 @@ internal sealed class BridgeServiceForm : Form
         Font = SystemFonts.MessageBoxFont;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(445, 130);
+        ClientSize = new Size(445, 159);
+        Controls.Add(monitor);
+        monitor.Click += (_, _) =>
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            if (!new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
+            {
+                MessageBox.Show(this, UiLanguage.T("Для монитора запустите Bridge от имени администратора.", "Run Bridge as administrator to use the monitor."), Text);
+                return;
+            }
+            using var form = new ServiceMonitorForm(currentProject);
+            form.ShowDialog(this);
+            RefreshStatus();
+        };
         MinimizeBox = MaximizeBox = ShowInTaskbar = false;
         Controls.AddRange(new Control[] { state, start, stop, refresh, install });
         Shown += (_, _) => RefreshStatus();
@@ -39,7 +53,7 @@ internal sealed class BridgeServiceForm : Form
 
     private void RefreshStatus()
     {
-        start.Enabled = stop.Enabled = false;
+        monitor.Enabled = start.Enabled = stop.Enabled = false;
         install.Visible = false;
         start.Visible = stop.Visible = true;
         refresh.Enabled = !busy;
@@ -64,6 +78,7 @@ internal sealed class BridgeServiceForm : Form
                 _ => status.ToString(),
             };
             start.Enabled = status == ServiceControllerStatus.Stopped;
+            monitor.Enabled = status == ServiceControllerStatus.Running;
             stop.Enabled = status is ServiceControllerStatus.Running or ServiceControllerStatus.Paused;
         }
         catch (Exception error) { state.Text = error.GetBaseException().Message; }

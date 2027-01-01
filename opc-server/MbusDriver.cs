@@ -128,8 +128,11 @@ internal sealed class MbusDriver : IDeviceDriver, IBlockReadDriver
             throw new IOException("Invalid M-Bus frame checksum or delimiter.");
         if ((body[0] & 0xCF) != 0x08 || body[1] != meter || body[2] is not (0x72 or 0x76))
             throw new IOException("M-Bus requires a variable-data response from the selected meter.");
-        var highFirst = body[2] == 0x76;
-        var position = 15;
+        return ParseRecords(body,15,body[2]==0x76,records);
+    }
+
+    internal static bool ParseRecords(byte[] body,int position,bool highFirst,List<(double value,byte vif)> records)
+    {
         byte Take()
         {
             if (position >= body.Length) throw new IOException("Truncated M-Bus variable-data record.");

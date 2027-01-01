@@ -19,7 +19,7 @@ internal static class TagCsv
         using var writer = new StreamWriter(path, false, new UTF8Encoding(true));
         var areaColumn = fins ? "FinsArea" : mc ? "McArea" : s7 ? "S7Area" : mode == Iec61850Driver.Protocol ? "MmsFromReport" : null;
         writer.WriteLine(string.Join(";", areaColumn == null ? Columns : Columns.Concat(new[] { areaColumn })) +
-            ";ScanMs;Gain;Offset;EngineeringUnit;Deadband;VerifyWrite");
+            ";ScanMs;Gain;Offset;EngineeringUnit;Deadband;VerifyWrite;ScanGroup;ReadGap");
         foreach (var tag in tags)
         {
             var name = NeedsEscape(tag.Name) ? "'" + tag.Name : tag.Name;
@@ -32,8 +32,10 @@ internal static class TagCsv
             var wire = fins ? $"{row};{tag.FinsArea}" : mc ? $"{row};{tag.McArea}" : s7 ? $"{row};{tag.S7Area}" :
                 mode == Iec61850Driver.Protocol ? $"{row};{(tag.MmsFromReport ? 1 : 0)}" : row;
             var unit = tag.EngineeringUnit ?? "";
+            var group = tag.ScanGroup ?? "";
             writer.WriteLine(string.Join(";", wire, Number(tag.ScanMs), TagCodec.Display(tag.Gain), TagCodec.Display(tag.Offset),
-                Quote(NeedsEscape(unit) ? "'" + unit : unit), TagCodec.Display(tag.Deadband), tag.VerifyWrite ? "1" : "0"));
+                Quote(NeedsEscape(unit) ? "'" + unit : unit), TagCodec.Display(tag.Deadband), tag.VerifyWrite ? "1" : "0",
+                Quote(NeedsEscape(group) ? "'" + group : group), Number(tag.ReadGap)));
         }
     }
 
@@ -133,8 +135,12 @@ internal static class TagCsv
                 var unit = Field("EngineeringUnit");
                 if (unit.StartsWith("'", StringComparison.Ordinal) && NeedsEscape(unit.Substring(1))) unit=unit.Substring(1);
                 if (!int.TryParse(Field("ScanMs", "0") == "" ? "0" : Field("ScanMs", "0"), out var ms)) throw new FormatException("ScanMs");
+                var group = Field("ScanGroup");
+                if (group.StartsWith("'", StringComparison.Ordinal) && NeedsEscape(group.Substring(1))) group=group.Substring(1);
+                if (!int.TryParse(Field("ReadGap") == "" ? "0" : Field("ReadGap"), out var gap)) throw new FormatException("ReadGap");
                 var tag = new TagConfiguration
                 {
+                    ScanGroup=group, ReadGap=gap,
                     ScanMs=ms, Gain=Scalar("Gain",1), Offset=Scalar("Offset",0), EngineeringUnit=unit,
                     Deadband=Scalar("Deadband",0), VerifyWrite=Boolean(Field("VerifyWrite")),
                     Name = name, Function = dlms ? dlmsAttribute : s7 ? (byte)3 : (byte)area,
@@ -165,6 +171,7 @@ internal static class TagCsv
         }
         if (tags.Count == 0 && (issues == null || issues.Count == 0))
             throw new FormatException(UiLanguage.T("В CSV нет тегов.", "The CSV file contains no tags."));
+        PollBlock.ValidateGroups(tags);
         return tags.ToArray();
     }
 

@@ -55,12 +55,21 @@ internal static class ProjectFiles
         return text.ToString();
     }
 
+    internal static GatewayProject FromSnapshot(string xml)
+    {
+        using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+        var project = (GatewayProject)Current.Deserialize(reader);
+        Validate(project);
+        return project;
+    }
+
     private static void Validate(GatewayProject project)
     {
         if (project == null || project.UaPort < 1 || project.UaPort > 65535 ||
             project.Devices == null)
             throw new FormatException(UiLanguage.T("В проекте нужен корректный порт OPC UA.", "The project requires a valid OPC UA port."));
         project.ListenAddress();
+        project.ValidateSessionLimit();
         var devices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var finsPorts = new HashSet<int>();
         var serialModes = new Dictionary<string, DeviceConfiguration>(StringComparer.OrdinalIgnoreCase);
@@ -73,6 +82,7 @@ internal static class ProjectFiles
                 throw new FormatException(UiLanguage.T("Имена устройств должны быть непустыми и уникальными.", "Device names must be nonempty and unique."));
             if (!Iec61850Driver.Available && device.Mode == Iec61850Driver.Protocol)
                 throw new FormatException(Iec61850Driver.UnavailableMessage);
+            device.Backup?.Validate(device);
             var fins = device.Mode == "FINS/UDP";
             var mc = device.Mode == McDriver.Protocol;
             var mbus = device.Mode == MbusDriver.Protocol;
@@ -153,6 +163,9 @@ internal static class ProjectFiles
                 try { TagCsv.Validate(tag, device.Mode == "S7", names, fins, mc, mbus, iec, dlms, device.Mode); }
                 catch (FormatException error) { throw new FormatException($"{device.Name} / {tag.Name}: {error.Message}", error); }
             }
+            PollBlock.ValidateGroups(device.Tags);
         }
+        _ = new UaAccounts(project);
+        CalculationEngine.Validate(project);
     }
 }

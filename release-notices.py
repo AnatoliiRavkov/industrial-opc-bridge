@@ -133,7 +133,15 @@ def rust_components(cargo, cargo_home):
         source = f"https://crates.io/crates/{name}/{version}"
         if repository.removesuffix(" (*)"):
             source += " | " + repository.removesuffix(" (*)")
-        if name == "winapi" and license == "MIT/Apache-2.0":
+        if name == "libsqlite3-sys":
+            amalgamation = read(root / "sqlite3/sqlite3.c")
+            sqlite_version = re.search(r'#define SQLITE_VERSION\s+"([^"]+)"', amalgamation)[1]
+            start = amalgamation.index("** The author disclaims copyright")
+            blessing = amalgamation[start:amalgamation.index("\n********", start)]
+            packages["SQLite", sqlite_version] = (
+                f"SQLite {sqlite_version}", "Public domain (blessing)", "https://sqlite.org/copyright.html | " + source,
+                ["The author disclaims copyright to this source code."], {"sqlite3.c": blessing}, "Static / bundled SQLite")
+        if name in ("winapi", "fallible-iterator", "fallible-streaming-iterator") and license == "MIT/Apache-2.0":
             license = "MIT OR Apache-2.0"
         packages[(name, version)] = (key.replace(" v", " "), license or "не определено",
                                      source, copyrights, docs, "Static / target dependency")
@@ -176,12 +184,12 @@ def rust_components(cargo, cargo_home):
     return list(packages.values())
 
 
-def nuget_components():
-    assets = json.loads(read(Path("opc-server/obj/project.assets.json")))
+def nuget_components(project="opc-server", title="Industrial OPC Bridge", binaries=None):
+    assets = json.loads(read(Path(project) / "obj/project.assets.json"))
     frameworks = assets["targets"]
     target = next(frameworks[name] for name in ("net48/win-x86", ".NETFramework,Version=v4.8/win-x86",
                                                 "net48", ".NETFramework,Version=v4.8") if name in frameworks)
-    release = Path("opc-server/bin/Release/net48")
+    release = binaries or Path(project) / "bin/Release/net48"
     packages = []
     for key, item in target.items():
         if item["type"] != "package":
@@ -210,7 +218,10 @@ def nuget_components():
                 license = "MIT"
             elif re.search(r"MIT License", docs[file.name], re.I):
                 license = "MIT"
-        if node is None or not any(notice.lower().startswith("license") for notice in docs):
+        if name in ("System.Data.SQLite.Core", "Stub.System.Data.SQLite.Core.NetFramework") and get("licenseUrl") == "https://www.sqlite.org/copyright.html":
+            license = "Public Domain"
+            docs["LICENSE"] = read(Path("opc-client/SQLite-Copyright.txt"))
+        elif node is None or not any(notice.lower().startswith("license") for notice in docs):
             url = None
             if name == "S7netplus" and version == "0.20.0":
                 url = S7_LICENSE
@@ -226,15 +237,17 @@ def nuget_components():
                 try:
                     docs[url] = download(url)
                 except (OSError, ValueError) as error:
-                    issues.add(("Industrial OPC Bridge", key, "NuGet", str(error)))
+                    issues.add((title, key, "NuGet", str(error)))
         if not license and any(re.search(r"(?:MIT License|The MIT License|MIT licensed)", content[:1000], re.I) for content in docs.values()):
             license = "MIT"
         if name in {"Microsoft.NETFramework.ReferenceAssemblies", "Microsoft.NETFramework.ReferenceAssemblies.net48"}:
-            issues.add(("Industrial OPC Bridge", key, "Build only", "License URL covers the repository; inspect Microsoft framework reference assembly terms before redistributing reference assemblies. These are absent from the ZIP."))
+            issues.add((title, key, "Build only", "License URL covers the repository; inspect Microsoft framework reference assembly terms before redistributing reference assemblies. These are absent from the ZIP."))
         runtime = [Path(asset).name for asset in item.get("runtime", {}) if asset.endswith(".dll")]
         shipped = [file for file in runtime if (release / file).is_file()]
         method = "Dynamic .NET DLL: " + ", ".join(shipped) if shipped else "Restore/build only or supplied by .NET Framework"
         copyrights = [get("copyright")] if get("copyright") else []
+        if name == "Stub.System.Data.SQLite.Core.NetFramework":
+            method = "Dynamic .NET DLL: System.Data.SQLite.dll and x86/SQLite.Interop.dll"
         packages.append((name + " " + version, license or "не определено", source, copyrights, docs, method))
     return packages
 
@@ -294,10 +307,45 @@ def review():
     Path("LICENSE-REVIEW.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def client_release():
+    version = ET.parse("opc-client/ScadoraUaClient.csproj").findtext("./PropertyGroup/Version")
+    output = OUT / ("client-" + version)
+    output.mkdir(exist_ok=True)
+    release = Path("opc-client/bin/Release/net48")
+    exe = release / "ScadoraUaClient.exe"
+    verify_x86(exe)
+    notice = output / "THIRD-PARTY-NOTICES.txt"
+    title = "Scadora OPC UA Client"
+    write_notices(notice, title + " " + version, nuget_components("opc-client", title))
+    for issue in sorted(issues):
+        if issue[2] != "Build only":
+            print(issue)
+    archive = output / f"scadora-opc-ua-client-{version}-x86.zip"
+    native = release / "x86/SQLite.Interop.dll"
+    verify_x86(native)
+    with ZipFile(archive, "w", ZIP_DEFLATED) as package:
+        package.write(native, "x86/SQLite.Interop.dll")
+        for path in [exe, release / (exe.name + ".config"), *sorted(release.glob("*.dll")),
+                     notice, Path("opc-client/README.md")]:
+            package.write(path, path.name)
+    with ZipFile(archive) as package:
+        if package.testzip() or package.read(notice.name) != notice.read_bytes():
+            raise ValueError("Client archive verification failed")
+    hashes = "\n".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in [archive, notice])
+    (output / "SHA256SUMS.txt").write_text(hashes + "\n", encoding="ascii")
+    print(hashes)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
+    if sys.argv[1:] == ["--client-only"]:
+        return client_release()
     bridge_version = ET.parse("opc-server/ModbusOpcServer.csproj").findtext("./PropertyGroup/Version")
+    simulator_only = "--simulator-only" in sys.argv
+    tools_only = "--tools-only" in sys.argv
+    if sum([tools_only, simulator_only, "--bridge-only" in sys.argv]) > 1:
+        raise ValueError("Choose one product")
     products = []
     if '--bridge-only' not in sys.argv:
         cargo_home = Path(os.environ["CARGO_HOME"])
@@ -309,6 +357,10 @@ def main():
             ("modbus-tools", "Modbus Tools", tools_version, "MODBUS_TOOLS_NOTICES"),
             ("modbus-simulator", "Modbus Simulator", simulator_version, "MODBUS_SIMULATOR_NOTICES"),
         ]
+    if tools_only:
+        products = [p for p in products if p[0] == "modbus-tools"]
+    if simulator_only:
+        products = [p for p in products if p[0] == "modbus-simulator"]
     for slug, title, version, var in products:
         # These bins share a Cargo package and feature set. The simulator has no TLS transport.
         components = [p for p in packages if slug != "modbus-simulator"
@@ -331,6 +383,14 @@ def main():
             if notice not in binary.read_bytes():
                 raise ValueError(f"Notice not embedded in {binary}")
             shutil.copy2(binary, OUT / f"{slug}-{version}-win7-x86.exe")
+    if tools_only or simulator_only:
+        slug, _, version, key = products[0]
+        artifacts = [Path(os.environ[key])]
+        if "--notices-only" not in sys.argv:
+            artifacts.append(OUT / f"{slug}-{version}-win7-x86.exe")
+        for artifact in artifacts:
+            print(hashlib.sha256(artifact.read_bytes()).hexdigest(), artifact)
+        return
     bridge = nuget_components()
     notice = WORK / "THIRD-PARTY-NOTICES.txt"
     write_notices(notice, f"Industrial OPC Bridge {bridge_version}", bridge)
@@ -346,7 +406,7 @@ def main():
     files = [path for path in release.iterdir() if path.suffix in (".exe", ".dll", ".config") and "iec61850" not in path.name.lower()]
     files += [notice, Path("opc-server/Install-BridgeService.ps1")]
     files += list(Path("opc-server").glob("*.md"))
-    files += [file for file in (Path("LICENSE"), Path("README.md"), Path("examples/modbus-simulator-demo.xml")) if file.is_file()]
+    files += [file for file in (Path("LICENSE"), Path("README.md"), Path("BRIDGE-CALCULATIONS.md"), Path("examples/modbus-simulator-demo.xml")) if file.is_file()]
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         for file in files:
             output.write(file, file.name)

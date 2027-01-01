@@ -1,4 +1,4 @@
-Industrial OPC Bridge 0.1.70
+Industrial OPC Bridge 0.1.95
 THIRD-PARTY NOTICES
 
 

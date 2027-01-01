@@ -15,7 +15,7 @@ internal static class Program
 #if IEC61850_MMS
     private const string Version = "0.1.70";
 #else
-    private const string Version = "0.1.70";
+    private const string Version = "0.1.95";
 #endif
     internal const string WindowTitle = ProductName + " " + Version;
 
@@ -42,6 +42,10 @@ internal sealed partial class GatewayForm : Form
     private static readonly string RecoveryProject = Path.Combine(DataFolder, "project.xml");
     private static readonly string[] ModbusFunctionLabels = { "Coils", "Discrete", "Holding", "Input" };
     private readonly List<DeviceConfiguration> devices = new();
+    private Calculation[] calculations = Array.Empty<Calculation>();
+    private UaAccount[] uaUsers = Array.Empty<UaAccount>();
+    private bool requireUaLogin;
+    private CalculationEngine lastCalculations;
     private readonly ListBox deviceList = new() { Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.None };
     private readonly TextBox deviceName = new() { Width = 120 };
     private readonly Button addDevice = new() { Text = UiLanguage.T("+ Устройство", "+ Device"), AutoSize = true };
@@ -127,6 +131,7 @@ internal sealed partial class GatewayForm : Form
     private bool busy, closing, changingDevice;
     private bool networkEnabled, allowNetworkWrites;
     private int uaPort;
+    private int uaSessionLimit;
     private string uaAddress = "127.0.0.1";
     private readonly DemoDevices demo;
     private string SelectedProtocol => (string)mode.SelectedItem ?? "";
@@ -259,6 +264,7 @@ internal sealed partial class GatewayForm : Form
     private GatewayProject UaSettings() => new()
     {
         UaPort = uaPort, NetworkEnabled = networkEnabled, UaAddress = uaAddress,
+        UaSessionLimit = uaSessionLimit,
         AllowNetworkWrites = allowNetworkWrites,
     };
 
@@ -268,6 +274,7 @@ internal sealed partial class GatewayForm : Form
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var settings = dialog.Settings;
         uaPort = settings.UaPort;
+        uaSessionLimit = settings.UaSessionLimit;
         networkEnabled = settings.NetworkEnabled;
         uaAddress = settings.UaAddress;
         allowNetworkWrites = settings.AllowNetworkWrites;
@@ -462,9 +469,14 @@ internal sealed partial class GatewayForm : Form
     {
         devices.Clear();
         devices.AddRange(project.Devices);
+        calculations = project.Calculations ?? Array.Empty<Calculation>();
+        uaUsers = project.UaUsers ?? Array.Empty<UaAccount>();
+        requireUaLogin = project.RequireUaLogin;
+        lastCalculations = null;
         lock (resultsLock) results.Clear();
         diagnosticRows = Array.Empty<(string, string, DeviceDiagnostics)>();
         uaPort = project.UaPort;
+        uaSessionLimit = project.UaSessionLimit;
         networkEnabled = project.NetworkEnabled;
         uaAddress = project.UaAddress;
         allowNetworkWrites = project.AllowNetworkWrites;
@@ -478,6 +490,9 @@ internal sealed partial class GatewayForm : Form
         if (selected >= 0) devices[selected] = GetConfiguration();
         var project = UaSettings();
         project.Devices = devices.ToArray();
+        project.Calculations = calculations;
+        project.UaUsers = uaUsers;
+        project.RequireUaLogin = requireUaLogin;
         return project;
     }
 
@@ -552,6 +567,8 @@ internal sealed partial class GatewayForm : Form
 
     private void LoadConnection(DeviceConfiguration config)
     {
+        backupChannel=config.Backup;
+        backupProtocol=config.Mode;
         deviceName.Text = config.Name;
         mode.SelectedItem = mode.Items.Contains(config.Mode) ? config.Mode : "TCP";
         parity.SelectedItem = parity.Items.Contains(config.Parity) ? config.Parity : "Even";
@@ -866,6 +883,7 @@ internal sealed partial class GatewayForm : Form
         var resultDevice = new DeviceConfiguration
         {
             Name = configuredName, Mode = SelectedProtocol, Endpoint = targetEndpoint,
+            Backup=backupProtocol==SelectedProtocol ? backupChannel : null,
             Port = (int)(SelectedProtocol switch
             {
                 "FINS/UDP" => finsPort.Value,
@@ -905,7 +923,9 @@ internal sealed partial class GatewayForm : Form
             TagTables = adding ? Array.Empty<string>() : tableNames.ToArray(),
             TimeoutMs = (int)timeout.Value, ReadRetries = (int)retries.Value, ReconnectDelayMs = (int)reconnect.Value,
         };
+        resultDevice.Backup?.Validate(resultDevice);
         foreach (var item in configuredTags) TagProcessing.Validate(resultDevice,item);
+        PollBlock.ValidateGroups(configuredTags);
         return resultDevice;
     }
 
@@ -942,7 +962,9 @@ internal sealed partial class GatewayForm : Form
             var names = new HashSet<string>(kept.Select(tag => tag.Name), StringComparer.OrdinalIgnoreCase);
             foreach (var tag in incoming)
                 if (!names.Add(tag.Name)) throw new FormatException(UiLanguage.T($"Тег «{tag.Name}» уже есть у устройства.", $"The device already has a tag named “{tag.Name}”."));
-            ShowTags(kept.Concat(incoming));
+            var merged = kept.Concat(incoming).ToArray();
+            PollBlock.ValidateGroups(merged);
+            ShowTags(merged);
             FilterTags();
             status.Text = UiLanguage.T($"CSV: импортировано тегов — {incoming.Length}.", $"CSV import completed. Tags: {incoming.Length}.");
         }
@@ -1017,11 +1039,12 @@ internal sealed partial class GatewayForm : Form
                 }
             }, progress));
             runtime = next;
+            lastCalculations = next.Calculations;
             diagnosticRows = config.Devices.Select((device, index) =>
                 (device.Name, device.Mode, next.Diagnostics[index])).ToArray();
             var security = config.NetworkEnabled
-                ? config.AllowNetworkWrites ? UiLanguage.T("SignAndEncrypt · чтение и запись", "SignAndEncrypt · read and write") : UiLanguage.T("SignAndEncrypt · только чтение", "SignAndEncrypt · read only")
-                : UiLanguage.T("локальный", "local");
+                ? config.AllowNetworkWrites && WritePolicy.Permitted(true) ? UiLanguage.T("SignAndEncrypt · чтение и запись", "SignAndEncrypt · read and write") : UiLanguage.T("SignAndEncrypt · только чтение", "SignAndEncrypt · read only")
+                : WritePolicy.Permitted(true) ? UiLanguage.T("локальный", "local") : UiLanguage.T("локальный · только чтение","local · read only");
             status.Text = UiLanguage.T($"OPC UA   {config.EndpointUrl()}   ·   {security}   ·   Устройств: {devices.Count}", $"OPC UA   {config.EndpointUrl()}   ·   {security}   ·   Devices: {devices.Count}");
             stop.Enabled = true;
             deviceList.Enabled = true;
@@ -1111,6 +1134,17 @@ internal sealed partial class GatewayForm : Form
     private async Task EditValue(int row)
     {
         if (!CanEditValue(row)) return;
+        if (!WritePolicy.Permitted(false))
+        {
+            MessageBox.Show(this,UiLanguage.T("У вашей учётной записи нет права записи. Проверьте «OPC UA → Права записи».",
+                "Your account cannot write. Check OPC UA → Write permissions."),Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            return;
+        }
+        if (!Equals(tags.Rows[row].Cells["Quality"].Value,"Good"))
+        {
+            MessageBox.Show(this,UiLanguage.T("Для записи дождитесь качества Good.","Wait for Good quality before writing."),Text);
+            return;
+        }
         var deviceIndex = selected;
         var device = devices[deviceIndex];
         var tag = device.Tags[row];
@@ -1158,6 +1192,12 @@ internal sealed partial class GatewayForm : Form
         editor.CancelButton = cancel;
         editor.Shown += (_, _) => { input.Focus(); input.SelectAll(); };
         if (editor.ShowDialog(this) != DialogResult.OK || !CanEditValue(row)) return;
+        string proposed = TagCodec.Display(TagCodec.FromVariant(type,value));
+        string warning = UiLanguage.T("Подтвердите запись в устройство","Confirm device write") +
+            $"\n\n{device.Name} · {device.Endpoint} · {device.Mode}\n{tag.Name} ({type})\n\n" +
+            UiLanguage.T("Было — ","Current — ") + current + "\n" + UiLanguage.T("Записать — ","Write — ") + proposed + " " + tag.EngineeringUnit;
+        if (MessageBox.Show(this,warning,editor.Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2) != DialogResult.Yes || !CanEditValue(row)) return;
 
         busy = true;
         stop.Enabled = false;
@@ -1165,7 +1205,7 @@ internal sealed partial class GatewayForm : Form
         deviceList.Enabled = false;
         try
         {
-            var result = await runtime.WriteFromMonitor(deviceIndex, row, value);
+            var result = await runtime.WriteFromMonitor(deviceIndex, row, value, current);
             if (Opc.Ua.ServiceResult.IsBad(result))
                 MessageBox.Show(this, result.ToString(), UiLanguage.T("Ошибка записи", "Write failed"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             else

@@ -20,6 +20,20 @@ internal interface IBlockReadDriver
 
 public sealed class GatewayProject
 {
+    public int UaSessionLimit { get; set; }
+    public bool ShouldSerializeUaSessionLimit() => UaSessionLimit != 0;
+    internal void ValidateSessionLimit()
+    {
+        if (UaSessionLimit < 0 || UaSessionLimit > 65535)
+            throw new FormatException(UiLanguage.T("Лимит сеансов OPC UA должен быть от 0 до 65535.",
+                "OPC UA session limit must be between 0 and 65535."));
+    }
+    public bool RequireUaLogin { get; set; }
+    public UaAccount[] UaUsers { get; set; } = Array.Empty<UaAccount>();
+    public bool ShouldSerializeUaUsers() => UaUsers?.Length > 0;
+    public bool ShouldSerializeRequireUaLogin() => RequireUaLogin;
+    public Calculation[] Calculations { get; set; } = Array.Empty<Calculation>();
+    public bool ShouldSerializeCalculations() => Calculations?.Length > 0;
     public int UaPort { get; set; } = 4841;
     public bool NetworkEnabled { get; set; }
     public string UaAddress { get; set; } = "127.0.0.1";
@@ -40,6 +54,16 @@ public sealed class GatewayProject
 
 public sealed class DeviceConfiguration
 {
+    public BackupChannel Backup { get; set; }
+    internal DeviceConfiguration BackupConfiguration()
+    {
+        var copy=(DeviceConfiguration)MemberwiseClone();
+        copy.Endpoint=Backup.Endpoint;
+        copy.Port=Backup.Port;
+        if (Mode=="TCP") copy.Unit=Backup.Unit ?? Unit;
+        copy.Backup=null;
+        return copy;
+    }
     public string Name { get; set; } = "Modbus";
     public string Mode { get; set; } = "TCP";
     public string Endpoint { get; set; } = "127.0.0.1";
@@ -97,6 +121,10 @@ public sealed class DeviceConfiguration
 
 public sealed class TagConfiguration
 {
+    [System.ComponentModel.DefaultValue("")]
+    public string ScanGroup { get; set; } = "";
+    [System.ComponentModel.DefaultValue(0)]
+    public int ReadGap { get; set; }
     [System.ComponentModel.DefaultValue(0)]
     public int ScanMs { get; set; }
     [System.ComponentModel.DefaultValue(1.0)]
@@ -200,28 +228,37 @@ internal sealed class DriverConnection : IDisposable
     private bool reconnecting;
     private bool disposed;
 
-    internal DriverConnection(DeviceConfiguration configuration) => this.configuration = configuration;
+    private readonly RedundantLink routes;
+    internal int RouteGeneration=>routes?.Generation ?? 0;
+    internal System.Threading.Tasks.Task PendingProbe=>routes?.PendingProbe ?? System.Threading.Tasks.Task.CompletedTask;
+    internal DriverConnection(DeviceConfiguration configuration,Func<DeviceConfiguration,DeviceDiagnostics,IDeviceDriver> factory=null,
+        Func<long> milliseconds=null)
+    {
+        this.configuration=configuration;
+        if (configuration.Backup!=null) routes=new RedundantLink(configuration,factory,milliseconds);
+    }
 
     internal object Read(DeviceConfiguration device, TagConfiguration tag, DeviceDiagnostics diagnostics) =>
-        Exchange(diagnostics, false, device.TimeoutMs, link => link.Read(device.Unit, tag));
+        Exchange(diagnostics, false, device.TimeoutMs,device.Unit,(link,unit) => link.Read(unit, tag));
 
     internal byte[] ReadBlock(DeviceConfiguration device, PollBlock block, DeviceDiagnostics diagnostics) =>
-        (byte[])Exchange(diagnostics, false, device.TimeoutMs, link =>
+        (byte[])Exchange(diagnostics, false, device.TimeoutMs,device.Unit,(link,unit) =>
         link is SiemensDriver s7 ? s7.ReadBlock(device.Tags[block.Tags[0]], block.Start, block.Quantity)
-            : ((IBlockReadDriver)link).ReadBlock(device.Unit, block.Function, block.Start, block.Quantity));
+            : ((IBlockReadDriver)link).ReadBlock(unit, block.Function, block.Start, block.Quantity));
 
     internal System.Collections.Generic.IReadOnlyDictionary<int, Iec104Driver.Point> ReadIec(DeviceConfiguration device, DeviceDiagnostics diagnostics) =>
-        (System.Collections.Generic.IReadOnlyDictionary<int, Iec104Driver.Point>)Exchange(diagnostics, false, device.TimeoutMs,
-            link => ((Iec104Driver)link).ReadPoints());
+        (System.Collections.Generic.IReadOnlyDictionary<int, Iec104Driver.Point>)Exchange(diagnostics, false, device.TimeoutMs,device.Unit,
+            (link,unit) => ((Iec104Driver)link).ReadPoints());
 
     internal void Write(DeviceConfiguration device, TagConfiguration tag, object value, DeviceDiagnostics diagnostics)
     {
         lock (gate)
         {
-            Exchange(diagnostics, true, device.TimeoutMs, link => { link.Write(device.Unit, tag, value); return null; });
+            routes?.CheckWrite();
+            Exchange(diagnostics,true,device.TimeoutMs,device.Unit,(link,unit)=>{ link.Write(unit,tag,value); return null; });
             if (tag.VerifyWrite)
             {
-                var actual = Read(device, tag, diagnostics);
+                var actual=Exchange(diagnostics,false,device.TimeoutMs,device.Unit,(link,unit)=>link.Read(unit,tag),true);
                 if (!object.Equals(actual, value))
                     throw new WriteMismatchException(UiLanguage.T("Проверка записи не пройдена", "Write verification failed")
                         + $" ({tag.Name})  {TagCodec.Display(value)} ≠ {TagCodec.Display(actual)}");
@@ -229,7 +266,7 @@ internal sealed class DriverConnection : IDisposable
         }
     }
 
-    private object Exchange(DeviceDiagnostics diagnostics, bool write, int timeout, Func<IDeviceDriver, object> operation)
+    private object Exchange(DeviceDiagnostics diagnostics,bool write,int timeout,byte unit,Func<IDeviceDriver,byte,object> operation,bool verify=false)
     {
         lock (gate)
         {
@@ -242,15 +279,21 @@ internal sealed class DriverConnection : IDisposable
                     diagnostics.Reconnecting();
                     reconnecting = false;
                 }
-                driver ??= Drivers.Connect(configuration, diagnostics);
-                driver.SetTimeout(timeout);
-                var value = operation(driver);
-                diagnostics.Complete(started, null);
+                object value;
+                if (routes!=null)
+                    value=write || verify ? routes.Pinned(diagnostics,operation) : routes.Read(diagnostics,operation);
+                else
+                {
+                    driver ??= Drivers.Connect(configuration, diagnostics);
+                    driver.SetTimeout(timeout);
+                    value=operation(driver,unit);
+                }
+                diagnostics.Complete(started, null,write);
                 return value;
             }
             catch (Exception error)
             {
-                diagnostics.Complete(started, error);
+                diagnostics.Complete(started, error,write);
                 if (Drivers.IsCommunicationError(error) && !Drivers.IsDeviceReplyError(error))
                 {
                     Reset();
@@ -272,6 +315,7 @@ internal sealed class DriverConnection : IDisposable
         lock (gate)
         {
             disposed = true;
+            routes?.Dispose();
             Reset();
         }
     }

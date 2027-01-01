@@ -67,8 +67,10 @@ internal sealed class SiemensDriver : IDeviceDriver
                 for (var offset = 0; offset < size;)
                 {
                     var count = Math.Min(limit, size - offset);
-                    diagnostics.S7Request();
+                    diagnostics.S7Request(plc.MaxPDUSize,count,offset!=0);
                     var chunk = await plc.ReadBytesAsync(area, db, start + offset, count, token).ConfigureAwait(false);
+                    if (chunk == null || chunk.Length != count)
+                        throw new System.IO.IOException($"S7 {area} DB{db} [{start + offset}] — {chunk?.Length ?? 0}/{count} bytes");
                     Buffer.BlockCopy(chunk, 0, bytes, offset, chunk.Length);
                     offset += count;
                 }

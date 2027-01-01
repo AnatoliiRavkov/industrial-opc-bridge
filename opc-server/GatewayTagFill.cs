@@ -32,6 +32,8 @@ internal sealed partial class GatewayForm
         DataGridViewRow clickedRow = null;
         DataGridViewRow settingsRow = null;
         processing.Click += (_,_) => EditProcessing(settingsRow);
+        var plan = context.Items.Add(UiLanguage.T("Группы и план опроса…", "Scan groups and read plan…"));
+        plan.Click += (_,_) => ShowPollPlan();
         tags.CellMouseDown += (_,e) =>
         {
             clickedRow = e.Button == MouseButtons.Right && e.RowIndex >= 0 ? tags.Rows[e.RowIndex] : null;
@@ -55,7 +57,8 @@ internal sealed partial class GatewayForm
             settingsRow = clickedRow ?? tags.CurrentRow;
             clickedRow = null;
             processing.Enabled = runtime == null && !busy && settingsRow?.IsNewRow==false;
-            e.Cancel = !processing.Enabled && !fill.Enabled && !delete.Enabled && !paste.Enabled;
+            plan.Enabled = CanShowPollPlan;
+            e.Cancel = !plan.Enabled && !processing.Enabled && !fill.Enabled && !delete.Enabled && !paste.Enabled;
         };
         tags.ContextMenuStrip = context;
         tags.KeyDown += (_, e) =>

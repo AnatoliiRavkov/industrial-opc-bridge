@@ -34,7 +34,8 @@ internal sealed partial class GatewayForm
             Column(UiLanguage.T("Новый адрес и тип", "New address and type"), 27);
             Column(UiLanguage.T("Изменение", "Change"), 20);
             string Describe(TagConfiguration tag) => tag == null ? "—" :
-                $"{TagAddress.Format("S7", tag)} · {TagCodec.Resolve(new DeviceConfiguration { Mode = "S7" }, tag)}";
+                $"{TagAddress.Format("S7", tag)} · {TagCodec.Resolve(new DeviceConfiguration { Mode = "S7" }, tag)}" +
+                (tag.DataType == TagDataType.String ? $"[{tag.StringLength}]" : "");
             foreach (var change in changes)
             {
                 var text = change.Before == null ? UiLanguage.T("Добавлен", "Added") : change.After == null

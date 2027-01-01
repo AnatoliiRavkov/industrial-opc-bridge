@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.ServiceProcess;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ModbusOpcServer;
@@ -22,7 +23,10 @@ internal sealed class GatewayService : ServiceBase
             return null;
         }
     }
-    private readonly UaRuntime runtime = new();
+    private UaRuntime runtime = new();
+    private readonly CancellationTokenSource shutdown = new();
+    private Task listener;
+    private ServiceSession session;
     private readonly string directory;
     private readonly string data;
 
@@ -37,7 +41,19 @@ internal sealed class GatewayService : ServiceBase
         data = Path.Combine(directory, "service-data");
     }
 
-    protected override void OnStart(string[] args) => WaitFor(Task.Run(StartBridge));
+    protected override void OnStart(string[] args)
+    {
+        WaitFor(Task.Run(StartBridge));
+        listener = Task.Run(() => ServicePipe.Listen((request,user) =>
+        {
+            if (request.Name == "clients" || request.Name == "disconnect" || request.Name == "sessionLog")
+                return (runtime.Clients ?? throw new InvalidOperationException("OPC UA offline"))
+                    .Process(request,user,new ServiceHistory(data,WriteLog));
+            if (request.Name == "writes" && !string.IsNullOrWhiteSpace(user))
+                return Task.FromResult((runtime.Writes ?? new WriteJournal(data)).Recent());
+            return session.Process(request,user);
+        }, WriteLog, shutdown.Token));
+    }
 
     protected override void OnStop() => WaitFor(Task.Run(StopBridge));
 
@@ -48,9 +64,20 @@ internal sealed class GatewayService : ServiceBase
         try
         {
             File.WriteAllText(Path.Combine(data, "service.log"), "");
-            var project = ProjectFiles.Load(Path.Combine(directory, "project.xml"));
+            var active = Path.Combine(data, "active-project.xml");
+            var project = ProjectFiles.Load(File.Exists(active) ? active : Path.Combine(directory, "project.xml"));
             WriteLog($"Starting {project.EndpointUrl()}");
-            await runtime.Start(project, data, null).ConfigureAwait(false);
+            session = new ServiceSession(async (next, publish) =>
+            {
+                runtime = new UaRuntime();
+                await runtime.Start(next, data, publish).ConfigureAwait(false);
+                return runtime.Diagnostics;
+            }, () => runtime.Stop(), next =>
+            {
+                ProjectFiles.Save(active, next);
+                WriteLog("Applied " + next.EndpointUrl());
+            }, new ServiceHistory(data, WriteLog));
+            await session.Start(project).ConfigureAwait(false);
             WriteLog("OPC UA started.");
         }
         catch (Exception error)
@@ -65,7 +92,9 @@ internal sealed class GatewayService : ServiceBase
     {
         try
         {
-            await runtime.Stop().ConfigureAwait(false);
+            shutdown.Cancel();
+            try { if (listener != null) await listener.ConfigureAwait(false); }
+            finally { await runtime.Stop().ConfigureAwait(false); }
             WriteLog("OPC UA stopped.");
         }
         catch (Exception error)

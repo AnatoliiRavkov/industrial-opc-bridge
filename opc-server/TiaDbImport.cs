@@ -86,7 +86,16 @@ internal static class TiaDbImport
                     return;
                 }
             }
-            var type = ParseType(array.Success ? array.Groups[3].Value : declaration);
+            var element = array.Success ? array.Groups[3].Value : declaration;
+            var text = StringType.Match(element);
+            int length = 16;
+            if (text.Success && (!int.TryParse(text.Groups[1].Value, NumberStyles.None,
+                CultureInfo.InvariantCulture, out length) || length < 1 || length > 246))
+            {
+                Skip(UiLanguage.T("Поддерживается STRING[1]–STRING[246].","Supported range is STRING[1]–STRING[246]."));
+                return;
+            }
+            var type = text.Success ? TagDataType.String : ParseType(element);
             if (type == TagDataType.Auto)
             {
                 Skip(UiLanguage.T($"Тип {declaration} не поддерживается.", $"Unsupported type {declaration}."));
@@ -97,10 +106,15 @@ internal static class TiaDbImport
                 Skip(UiLanguage.T("Смещение отсутствует или неоднозначно.", "Missing or ambiguous offset."));
                 return;
             }
-            var width = type == TagDataType.Boolean ? 1 : TagCodec.WireBytes(type, 0, true) * 8;
+            var width = type == TagDataType.Boolean ? 1 : TagCodec.WireBytes(type, length, true) * 8;
             if (!array.Success)
             {
-                if (!Add(fullName, offset.Value, type, width))
+                if (type == TagDataType.String && IntegerAttribute(member, "PaddedSize") is int bits && bits < width)
+                {
+                    Skip(UiLanguage.T("Поле короче STRING с заголовком.", "Field too small for STRING with header."));
+                    return;
+                }
+                if (!Add(fullName, offset.Value, type, width, length))
                     Skip(UiLanguage.T("Адрес выходит за диапазон или не выровнен.", "Address is out of range or unaligned."));
                 return;
             }
@@ -125,23 +139,25 @@ internal static class TiaDbImport
                 return;
             }
             for (var index = 0; index < count; index++)
-                Add($"{fullName}[{(first + index).ToString(CultureInfo.InvariantCulture)}]", offset.Value + index * width, type, width);
+                Add($"{fullName}[{(first + index).ToString(CultureInfo.InvariantCulture)}]", offset.Value + index * width, type, width, length);
         }
 
-        bool Add(string name, int bitOffset, TagDataType type, int width)
+        bool Add(string name, int bitOffset, TagDataType type, int width, int length)
         {
             if (bitOffset < 0 || bitOffset + (long)width > 65536 * 8 ||
                 (type != TagDataType.Boolean && bitOffset % 8 != 0)) return false;
             tags.Add(new TagConfiguration
             {
                 Name = name, Table = table, S7Area = S7Area.DB, DataBlock = db, Address = (ushort)(bitOffset / 8),
-                S7Bit = type == TagDataType.Boolean ? bitOffset % 8 : -1, DataType = type,
+                S7Bit = type == TagDataType.Boolean ? bitOffset % 8 : -1, DataType = type, StringLength = length,
             });
             return true;
         }
     }
 
-    private static readonly Regex ArrayType = new(@"^ARRAY\s*\[\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*\]\s+OF\s+([A-Z]+)$",
+    private static readonly Regex StringType = new(@"^STRING\s*\[\s*([0-9]+)\s*\]$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex ArrayType = new(@"^ARRAY\s*\[\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*\]\s+OF\s+([A-Z]+|STRING\s*\[\s*[0-9]+\s*\])$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static int? IntegerAttribute(XElement member, string name)

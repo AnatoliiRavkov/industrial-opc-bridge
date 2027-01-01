@@ -18,11 +18,16 @@ internal sealed class UaCertificatesForm : Form
         {
             Path = path;
             using var certificate = new X509Certificate2(File.ReadAllBytes(path));
-            name = UiLanguage.T($"{certificate.Subject}  ·  {certificate.Thumbprint}  ·  до {certificate.NotAfter:d}", $"{certificate.Subject}  ·  {certificate.Thumbprint}  ·  expires {certificate.NotAfter:d}");
+            name = Validity(certificate.NotBefore,certificate.NotAfter,DateTime.Now) + UiLanguage.T($"{certificate.Subject}  ·  {certificate.Thumbprint}  ·  до {certificate.NotAfter:d}", $"{certificate.Subject}  ·  {certificate.Thumbprint}  ·  expires {certificate.NotAfter:d}");
         }
 
         public override string ToString() => name;
     }
+
+    internal static string Validity(DateTime start,DateTime end,DateTime now) =>
+        now < start ? UiLanguage.T("[Ещё не действует] ","[Not yet valid] ") :
+        now > end ? UiLanguage.T("[Истёк] ","[Expired] ") :
+        end-now <= TimeSpan.FromDays(30) ? UiLanguage.T("[Истекает в течение 30 дней] ","[Expires within 30 days] ") : "";
 
     private readonly ListBox certificates = new() { Dock = DockStyle.Fill, HorizontalScrollbar = true };
     private readonly string trustedFolder;
@@ -53,7 +58,22 @@ internal sealed class UaCertificatesForm : Form
         add.Click += (_, _) => Run(Import);
         remove.Click += (_, _) => Run(Remove);
         export.Click += (_, _) => Run(() => Export(Path.Combine(UaRuntime.NetworkOwn(dataFolder, settings), "certs")));
-        Shown += (_, _) => Run(RefreshCertificates);
+        Shown += (_, _) => Run(()=>{
+            RefreshCertificates();
+            if(!settings.NetworkEnabled)return;
+            var own=Path.Combine(UaRuntime.NetworkOwn(dataFolder,settings),"certs");
+            if(!Directory.Exists(own))return;
+            foreach(var path in Directory.EnumerateFiles(own,"*.der"))
+            {
+                using var certificate=new X509Certificate2(File.ReadAllBytes(path));
+                var warning=Validity(certificate.NotBefore,certificate.NotAfter,DateTime.Now);
+                if(warning.Length==0)continue;
+                title.ForeColor=Color.Firebrick;
+                title.Text=UiLanguage.T("Сертификат сервера ","Server certificate ")+warning+certificate.NotAfter.ToShortDateString()+
+                    UiLanguage.T(" · Ниже доверенные клиенты"," · Trusted clients below");
+                break;
+            }
+        });
     }
 
     private void RefreshCertificates()
@@ -72,7 +92,7 @@ internal sealed class UaCertificatesForm : Form
         if (X509Certificate2.GetCertContentType(raw) != X509ContentType.Cert)
             throw new FormatException(UiLanguage.T("Выбери открытый сертификат приложения клиента.", "Select the client application's public certificate."));
         using var certificate = new X509Certificate2(raw);
-        if (MessageBox.Show(this, UiLanguage.T($"Доверять этому клиенту?\n\n{certificate.Subject}\n{certificate.Thumbprint}", $"Trust this client?\n\n{certificate.Subject}\n{certificate.Thumbprint}"),
+        if (MessageBox.Show(this, Validity(certificate.NotBefore,certificate.NotAfter,DateTime.Now)+UiLanguage.T($"Доверять этому клиенту?\n\n{certificate.Subject}\n{certificate.Thumbprint}", $"Trust this client?\n\n{certificate.Subject}\n{certificate.Thumbprint}"),
             Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         Directory.CreateDirectory(trustedFolder);
         File.WriteAllBytes(Path.Combine(trustedFolder, certificate.Thumbprint + ".der"), certificate.RawData);
