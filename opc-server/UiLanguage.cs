@@ -12,6 +12,8 @@ internal static class UiLanguage
 
     internal static void Load()
     {
+        var language=Environment.GetEnvironmentVariable("SCADORA_LAUNCH_LANGUAGE");
+        if(language=="ru"||language=="en"){Code=language;return;}
         try { Code = File.Exists(PreferenceFile) && File.ReadAllText(PreferenceFile).Trim() == "en" ? "en" : "ru"; }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

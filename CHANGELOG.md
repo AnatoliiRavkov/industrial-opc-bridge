@@ -4,6 +4,18 @@
 
 ## Industrial OPC Bridge
 
+### 0.1.97 · 02.01.2027
+
+- RU. Изменение Deadband во время работы, доля успешных чтений тегов и агрегат Range в истории OPC UA.
+- EN. Live deadband changes, tag read success rates and OPC UA history Range aggregate.
+- UK. Зміна Deadband під час роботи, частка успішних читань тегів та агрегат Range в історії OPC UA.
+
+### 0.1.96 · 01.01.2027
+
+- RU. История прошлых запусков проекта, Minimum, Maximum и Average, изменение периода на ходу и подсветка проблем S7.
+- EN. Previous project runs, Minimum, Maximum and Average, live period adjustment and S7 warnings.
+- UK. Історія попередніх запусків проєкту, Minimum, Maximum і Average, зміна періоду під час роботи й попередження S7.
+
 ### 0.1.95
 
 - RU. Добавлено чтение архива расчётных тегов текущего запуска через OPC UA HistoryRead с проверкой прав, качеством, временем и постраничной выдачей.

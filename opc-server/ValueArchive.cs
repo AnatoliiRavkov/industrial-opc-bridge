@@ -187,6 +187,7 @@ internal static class ValueArchive
             if (!s.Paths.All(path=>File.ReadLines(path).FirstOrDefault() is CalculationEngine.Entry.Header or CalculationEngine.Entry.SampleHeader)) continue;
             foreach (var path in s.Paths)
                 if (File.GetLastWriteTimeUtc(path)<cutoff) File.Delete(path);
+            if(!s.Paths.Any(File.Exists))File.Delete(Path.Combine(folder,"values-"+s.Id+".project"));
         }
     }
 }

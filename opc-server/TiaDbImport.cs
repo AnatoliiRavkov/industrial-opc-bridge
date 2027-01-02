@@ -87,7 +87,12 @@ internal static class TiaDbImport
                 }
             }
             var element = array.Success ? array.Groups[3].Value : declaration;
+#if S7TOOLS
+            bool wide=element.StartsWith("WSTRING",StringComparison.OrdinalIgnoreCase);
+            var text=StringType.Match(wide?element.Substring(1):element);
+#else
             var text = StringType.Match(element);
+#endif
             int length = 16;
             if (text.Success && (!int.TryParse(text.Groups[1].Value, NumberStyles.None,
                 CultureInfo.InvariantCulture, out length) || length < 1 || length > 246))
@@ -96,6 +101,9 @@ internal static class TiaDbImport
                 return;
             }
             var type = text.Success ? TagDataType.String : ParseType(element);
+#if S7TOOLS
+            if(text.Success&&wide)type=TagDataType.WSTRING;
+#endif
             if (type == TagDataType.Auto)
             {
                 Skip(UiLanguage.T($"Тип {declaration} не поддерживается.", $"Unsupported type {declaration}."));
@@ -198,6 +206,9 @@ internal static class TiaDbImport
 
     private static TagDataType ParseType(string type) => type?.Trim().ToUpperInvariant() switch
     {
+        #if S7TOOLS
+        "DATE"=>TagDataType.DATE,"TIME"=>TagDataType.TIME,"DTL"=>TagDataType.DTL,
+#endif
         "BOOL" => TagDataType.Boolean,
         "BYTE" or "USINT" => TagDataType.UInt8,
         "INT" => TagDataType.Int16,

@@ -882,9 +882,10 @@ internal sealed partial class TagNodeManager : CustomNodeManager2
                 if (batch!=null) batch.Add((index,value,quality));
                 else calculations.Sample(deviceIndex,index,value,quality);
             }
-            if (!force && config.Deadband > 0 && value != null && StatusCode.IsGood(tag.StatusCode) &&
+            var band=diagnostics[deviceIndex].Metrics[index].Deadband;
+            if (!force && band > 0 && value != null && StatusCode.IsGood(tag.StatusCode) &&
                 tag.StatusCode.Equals(error ?? StatusCodes.Good) &&
-                TagProcessing.Suppress(TagCodec.FromVariant(TagProcessing.Output(devices[deviceIndex],config),tag.Value), value, config.Deadband))
+                TagProcessing.Suppress(TagCodec.FromVariant(TagProcessing.Output(devices[deviceIndex],config),tag.Value), value, band))
                 return false;
             // Compare device reports independently of optimistic local or OPC UA writes.
             if (!force || value == null)

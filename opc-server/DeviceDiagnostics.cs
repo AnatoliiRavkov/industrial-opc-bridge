@@ -63,7 +63,7 @@ internal sealed class DeviceDiagnostics
     {
         PlannedRecovery=recovery=new Recovery(device?.ReadRetries??0,device?.ReconnectDelayMs??1000);
         SubscriptionOnly=device?.Mode==SiemensUaDriver.Protocol && device.SiemensUaSubscribe;
-        Metrics=Array.ConvertAll(device?.Tags??Array.Empty<TagConfiguration>(),t=>new TagMetrics(t));
+        Metrics=Array.ConvertAll(device?.Tags??Array.Empty<TagConfiguration>(),t=>new TagMetrics(t,TagCodec.Resolve(device,t) is not (TagDataType.Boolean or TagDataType.String)));
         History=new ConnectionHistory(device);
         route=device?.Backup==null ? "Single" : "Waiting";
     }

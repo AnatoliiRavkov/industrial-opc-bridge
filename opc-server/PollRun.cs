@@ -121,6 +121,12 @@ internal sealed class PollRun
                         Interlocked.Read(ref r.Starts),Interlocked.Read(ref r.Batches),Interlocked.Read(ref r.Singles),
                         r.Reason+(r.Fallback?T(" · ошибка блока → по одному"," · block rejected → single"):""));
                     table.Rows[child].Tag=r;
+                    if(r.Fallback || (payload.pdu>18 && r.Bytes>payload.pdu-18) || interval>r.Requested*1.5){
+                        table.Rows[child].DefaultCellStyle.BackColor=System.Drawing.Color.LemonChiffon;
+                        table.Rows[child].Cells[1].ToolTipText=r.Fallback?T("Переход к отдельным чтениям","Single reads"):
+                            payload.pdu>18 && r.Bytes>payload.pdu-18 ? T("Данные превышают один PDU","Data exceeds one PDU"):
+                            T("Последний интервал более 150% задания","Last interval exceeds 150% of target");
+                    }
                 }
             }
             if(selected!=null)
@@ -136,6 +142,12 @@ internal sealed class PollRun
             if(!diagnostics.SetPeriod(item,ms))MessageBox.Show(form,T("Группа недоступна","Group unavailable"));
             Fill();
         }
+        var slow=new Button{AutoSize=true,Text=T("Период ×2","Period ×2")};
+        slow.Click+=(_,_)=>{
+            var run=Selected();
+            if(run?.Editable==true) Change(Math.Min(3600000,run.Requested*2));
+        };
+        bar.Controls.Add(slow);
         apply.Click+=(_,_)=>Change((int)period.Value);
         reset.Click+=(_,_)=>Change(null);
         form.Controls.Add(table);form.Controls.Add(s7Info);form.Controls.Add(connection);form.Controls.Add(bar);

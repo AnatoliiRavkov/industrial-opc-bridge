@@ -78,6 +78,62 @@ internal sealed partial class TagNodeManager
         }
     }
 
+    protected override void HistoryReadProcessed(ServerSystemContext context,ReadProcessedDetails details,
+        TimestampsToReturn timestamps,ArrayOf<HistoryReadValueId> nodes,IList<HistoryReadResult> results,
+        IList<ServiceResult> errors,List<NodeHandle> handles,IDictionary<NodeId,NodeState> cache)
+    {
+        foreach(var handle in handles){
+            int i=handle.Index;
+            var result=results[i]=new HistoryReadResult();
+            var code=Aggregate(context,details,timestamps,nodes[i],i,result);
+            result.StatusCode=code;
+            errors[i]=StatusCode.IsGood(code)?ServiceResult.Good:new ServiceResult(code);
+        }
+    }
+
+    private StatusCode Aggregate(ServerSystemContext context,ReadProcessedDetails details,TimestampsToReturn timestamps,
+        HistoryReadValueId id,int index,HistoryReadResult result)
+    {
+        if(!historical.TryGetValue(id.NodeId,out string name))return StatusCodes.BadHistoryOperationUnsupported;
+        if(accounts.Required && devices.Any(d=>d.Tags.Any(t=>accounts.Right(context.UserId,d.Name,t.Table??"")==UaRight.Deny)))
+            return StatusCodes.BadUserAccessDenied;
+        if(id.ContinuationPoint.Length>0)return StatusCodes.BadContinuationPointInvalid;
+        if(!string.IsNullOrEmpty(id.IndexRange))return StatusCodes.BadIndexRangeNoData;
+        if(!id.DataEncoding.IsNull)return StatusCodes.BadDataEncodingUnsupported;
+        if(index>=details.AggregateType.Count)return StatusCodes.BadAggregateListMismatch;
+        var type=details.AggregateType[index];
+        bool min=type==ObjectIds.AggregateFunction_Minimum,max=type==ObjectIds.AggregateFunction_Maximum;
+        bool range=type==ObjectIds.AggregateFunction_Range;
+        if(!min&&!max&&!range&&type!=ObjectIds.AggregateFunction_Average)return StatusCodes.BadAggregateNotSupported;
+        DateTime start=(DateTime)details.StartTime,end=(DateTime)details.EndTime;
+        double interval=details.ProcessingInterval;
+        if(start>=end || start<=DateTime.FromFileTimeUtc(0)||!(interval>=1&&interval<=TimeSpan.FromDays(3650).TotalMilliseconds))
+            return StatusCodes.BadInvalidArgument;
+        long step=(long)Math.Round(interval*TimeSpan.TicksPerMillisecond);
+        if((end-start).Ticks>step*512)return StatusCodes.BadTooManyOperations;
+        var source=calculations.History(name);
+        var values=new List<DataValue>();
+        int pos=0;
+        while(pos<source.Length&&source[pos].Time<start)pos++;
+        for(var time=start;time<end;){
+            var next=time.AddTicks(Math.Min(step,(end-time).Ticks));
+            int count=0;double total=0,lo=double.PositiveInfinity,hi=double.NegativeInfinity;bool bad=false;
+            while(pos<source.Length&&source[pos].Time<next){
+                var p=source[pos++];
+                if(!p.Value.HasValue||!StatusCode.IsGood(p.Quality)){bad=true;continue;}
+                double x=p.Value.Value;
+                count++;lo=Math.Min(lo,x);hi=Math.Max(hi,x);
+                total=count==1?x:min?Math.Min(x,total):max?Math.Max(x,total):total*((count-1d)/count)+x/count;
+            }
+            if(range&&count>0){total=hi-lo;if(!TagProcessing.Finite(total)){count=0;bad=true;}}
+            var quality=count==0?StatusCodes.BadNoData:bad?StatusCodes.UncertainDataSubNormal:StatusCodes.Good;
+            values.Add(ToSample(new Point(time,count==0?(double?)null:total,quality),timestamps));
+            time=next;
+        }
+        result.HistoryData=new ExtensionObject(new HistoryData{DataValues=values.ToArray()});
+        return StatusCodes.Good;
+    }
+
     private StatusCode ReadPage(ServerSystemContext context,ReadRawModifiedDetails details,TimestampsToReturn timestamps,
         HistoryReadValueId id,HistoryReadResult result)
     {

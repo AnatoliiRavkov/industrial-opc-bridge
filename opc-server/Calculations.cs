@@ -151,6 +151,30 @@ internal sealed class CalculationEngine
             }
             dependencies[i]=used.ToArray();
         }
+        if(folder!=null && Rules.Any(r=>r.ArchiveSeconds>0)){
+            using var sha=System.Security.Cryptography.SHA256.Create();
+            fingerprint=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(ProjectFiles.Snapshot(project))));
+            var archive=Path.Combine(folder,"archive");
+            try{
+                int remaining=50000;
+                int days=ValueArchive.Days(archive);
+                var cutoff=days==0?DateTime.MinValue:DateTime.UtcNow.AddDays(-days);
+                foreach(var session in ValueArchive.List(archive).Where(s=>s.Last>=cutoff).Take(100)){
+                    var marker=Path.Combine(archive,"values-"+session.Id+".project");
+                    if(!File.Exists(marker)||new FileInfo(marker).Length>128||File.ReadAllText(marker)!=fingerprint)continue;
+                    var data=ValueArchive.Read(session,out _);
+                    foreach(var pair in data){
+                        if(!previous.TryGetValue(pair.Key,out var list))previous[pair.Key]=list=new();
+                        foreach(var p in pair.Value.OrderByDescending(p=>p.Time).Take(remaining)){
+                            var quality=p.Quality==((StatusCode)StatusCodes.Good).ToString()
+                                ?StatusCodes.Good:StatusCodes.BadNoData;
+                            list.Add(new HistoricPoint(p.Time,p.Value,quality));remaining--;
+                        }
+                    }
+                    if(remaining==0)break;
+                }
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException){RetentionError=e.Message;}
+        }
         if (folder!=null) FilePath=Path.Combine(folder,"events",$"events-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.csv");
     }
 
@@ -268,7 +292,9 @@ internal sealed class CalculationEngine
     private long sampleRevision;
     internal long SampleRevision { get { lock (gate) return sampleRevision; } }
 
-    // Mirror only committed records from this run. Segment rotation drops the same rows as CSV.
+    private readonly string fingerprint;
+    private bool marked;
+    private readonly Dictionary<string,List<HistoricPoint>> previous=new();
     internal readonly struct HistoricPoint
     {
         internal readonly DateTime Time;
@@ -283,6 +309,7 @@ internal sealed class CalculationEngine
         HistoricPoint[] snapshot;
         lock(segments)
             snapshot=segments.Where(s=>s.ContainsKey(name)).SelectMany(s=>s[name]).ToArray();
+        if(previous.TryGetValue(name,out var old))snapshot=snapshot.Concat(old).ToArray();
         Array.Sort(snapshot,(a,b)=>a.Time.CompareTo(b.Time));
         return snapshot;
     }
@@ -321,6 +348,11 @@ internal sealed class CalculationEngine
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(ArchivePath(0)));
+            if(!marked && fingerprint!=null){
+                var path=ArchivePath(0);
+                File.WriteAllText(path.Substring(0,path.Length-6)+".project",fingerprint);
+                marked=true;
+            }
             var encoding=new UTF8Encoding(true);
             while (written<batch.Count)
             {

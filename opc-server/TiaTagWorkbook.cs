@@ -171,6 +171,9 @@ internal static class TiaTagWorkbook
 
     private static TagDataType ParseType(string type) => type.ToUpperInvariant() switch
     {
+        #if S7TOOLS
+        "DATE"=>TagDataType.DATE,"TIME"=>TagDataType.TIME,"DTL"=>TagDataType.DTL,
+#endif
         "BOOL" => TagDataType.Boolean, "BYTE" or "USINT" => TagDataType.UInt8,
         "INT" => TagDataType.Int16, "WORD" or "UINT" => TagDataType.UInt16,
         "DINT" => TagDataType.Int32, "DWORD" or "UDINT" => TagDataType.UInt32,
