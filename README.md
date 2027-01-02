@@ -45,9 +45,10 @@ Get `industrial-opc-bridge-<version>-x86.zip` from **[Releases](https://github.c
 - Device counters and tag quality in the `_System` folder of the OPC UA server
 - A local mode or a network mode with Basic256Sha256 encryption and trusted certificates; writes only to permitted tags
 - Calculated tags and formulas across devices, high and low limits with hysteresis, alarm acknowledgement
-- A value archive with charts, period comparison, Excel and PNG export; the archive of calculated tags is readable over OPC UA (HistoryRead)
+- A value archive with charts, period comparison, Excel and PNG export; the archive of calculated tags, previous runs of the same project included, is readable over OPC UA (HistoryRead, and ReadProcessed with Minimum, Maximum, Average and Range)
 - A backup connection to a device with automatic read failover; OPC UA client login with per-user rights to devices and tag tables
 - A Windows service monitor, connection reports and an OPC UA client monitor
+- Deadband and scan interval changes without stopping the server, the share of successful reads for every tag
 - A connection test before start, per-device diagnostics and installation as a Windows service with autostart
 
 ## First run with Modbus Simulator
@@ -88,7 +89,12 @@ Found a bug or missing a feature? Open an **[issue](https://github.com/AnatoliiR
 | **[Scadora BACnet Explorer](https://github.com/AnatoliiRavkov/scadora-bacnet-explorer)** | BACnet/IP explorer: find controllers, read objects, check command priorities and schedules |
 | **[Scadora Meter Tools](https://github.com/AnatoliiRavkov/scadora-meter-tools)** | Meter reader for M-Bus and DLMS/COSEM, Wireless M-Bus telegram decoder |
 | **[Scadora Alarm Notifier](https://github.com/AnatoliiRavkov/scadora-alarm-notifier)** | Alarm messages from Modbus TCP and OPC UA tags to Telegram, e-mail and webhooks |
-| **[Scadora Suite](https://github.com/AnatoliiRavkov/scadora-suite)** | All seven tools in one archive, started from one window |
+| **[Scadora Protocol Gateway](https://github.com/AnatoliiRavkov/scadora-protocol-gateway)** | Modbus TCP/RTU gateway: serve Siemens S7, OPC UA and RTU data to Modbus clients |
+| **[Scadora Modbus TCP Analyzer](https://github.com/AnatoliiRavkov/scadora-modbus-tcp-analyzer)** | Modbus TCP capture analyzer: requests, replies, latency, timeouts and a register map from PCAP files |
+| **[Scadora S7 Tools](https://github.com/AnatoliiRavkov/scadora-s7-tools)** | Siemens S7 watch table: read, chart and write tags without TIA Portal |
+| **[Scadora Serial Terminal](https://github.com/AnatoliiRavkov/scadora-serial-terminal)** | COM port terminal with HEX, ASCII and Modbus RTU decoding |
+| **[Scadora Data Logger](https://github.com/AnatoliiRavkov/scadora-data-logger)** | Modbus TCP, OPC UA and Siemens S7 logger to SQLite and PostgreSQL |
+| **[Scadora Suite](https://github.com/AnatoliiRavkov/scadora-suite)** | All twelve tools in one archive, started from one window |
 
 All tools: **[scadora.app/tools](https://scadora.app/tools/)**.
 
